@@ -24,15 +24,24 @@ save=0
 
 while (($#)); do
     case $1 in
-        --save) save=1 ;;
-        --tag=?*) tag=${1#*=} ;;
-        -h | --help) sed -n '2,9p' "${BASH_SOURCE[0]}"; exit 0 ;;
-        *) echo "Неизвестный аргумент: $1" >&2; exit 2 ;;
+    --save) save=1 ;;
+    --tag=?*) tag=${1#*=} ;;
+    -h | --help)
+        sed -n '2,9p' "${BASH_SOURCE[0]}"
+        exit 0
+        ;;
+    *)
+        echo "Неизвестный аргумент: $1" >&2
+        exit 2
+        ;;
     esac
     shift
 done
 
-die() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
+die() {
+    printf 'Ошибка: %s\n' "$*" >&2
+    exit 1
+}
 step() { printf '\n== %s\n' "$*"; }
 
 command -v docker >/dev/null || die "не найден docker"

@@ -23,10 +23,11 @@
 backend/            API, миграции, скрипты бэкапа
 client/             SPA (собирается внутри образа edge)
 agent/              агент печати для Windows-терминала
-deploy/             Caddyfile, конфигурация киосков, эта инструкция
+deploy/             Caddyfile, конфигурация киосков, эта инструкция, build-release.sh
 docker-compose.prod.yml            production: db, api, backup, edge
 docker-compose.backup-mirror.yml   зеркало резервных копий на второй носитель
 docker-compose.kiosk.yml           HTTPS-вход киосков по сертификату устройства
+VERSION             короткий и полный хеш коммита и дата сборки поставки
 scripts/verify.sh   полная проверка проекта (для разработки)
 ```
 
@@ -105,7 +106,8 @@ set -a; . ./.env.prod; set +a          # переменные нужны compose
 
 Скрипт собирает три образа (`api`, `backup`, `edge`), проверяет `docker compose config`,
 прогоняет `caddy validate` и ставит метки `regsys/api:<sha>`, `regsys/backup:<sha>`,
-`regsys/edge:<sha>`. Сведения о сборке — `dist/build-info-<sha>.txt`.
+`regsys/edge:<sha>`. Тег берётся из файла `VERSION` (на сервере нет git) или из git;
+свой тег задаётся флагом `--tag=v1.0.0`. Сведения о сборке — `dist/build-info-<sha>.txt`.
 
 Сборка **требует интернета**: внутри образа ставятся pip- и npm-зависимости.
 Если сервер без доступа в интернет, соберите образы на машине с Docker и интернетом
