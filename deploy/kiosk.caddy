@@ -1,7 +1,7 @@
 # Args: HTTPS authority, client CA PEM, device leaf PEM, runtime token placeholder.
 (regsys_kiosk) {
 	tls {
-		issuer {$RS_TLS_ISSUER:internal}
+		issuer {$RS_KIOSK_TLS_ISSUER:internal}
 		client_auth {
 			mode require_and_verify
 			trust_pool file {args[1]}

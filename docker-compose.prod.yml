@@ -78,6 +78,7 @@ services:
     environment:
       RS_PUBLIC_HOST: ${RS_PUBLIC_HOST:?Set RS_PUBLIC_HOST}
       RS_TLS_ISSUER: ${RS_TLS_ISSUER:-internal}
+      RS_KIOSK_TLS_ISSUER: ${RS_KIOSK_TLS_ISSUER:-internal}
     ports:
       - "80:80"
       - "443:443"
