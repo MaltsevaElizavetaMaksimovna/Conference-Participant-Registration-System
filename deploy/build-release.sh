@@ -13,7 +13,13 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 
 compose_file=docker-compose.prod.yml
-tag=$(git rev-parse --short HEAD 2>/dev/null || echo local)
+if git rev-parse --short HEAD >/dev/null 2>&1; then
+    tag=$(git rev-parse --short HEAD)
+elif [[ -f VERSION ]]; then
+    tag=$(head -n 1 VERSION)
+else
+    tag=local
+fi
 save=0
 
 while (($#)); do
