@@ -1,4 +1,4 @@
-"""Apply a same-schema release using the existing production Compose project."""
+"""Check and switch containers in the existing production Compose project."""
 
 import json
 import os
@@ -14,6 +14,23 @@ HEADS = """
 from alembic.script import ScriptDirectory
 from app.cli import alembic_config
 print(*ScriptDirectory.from_config(alembic_config()).get_heads(), sep='\\n')
+"""
+CHECK_MIGRATION_PATH = """
+import sys
+from alembic.script import ScriptDirectory
+from app.cli import alembic_config
+source, target = sys.argv[1:]
+script = ScriptDirectory.from_config(alembic_config())
+if not list(script.iterate_revisions(target, source)):
+    raise SystemExit('Expected a forward Alembic migration')
+"""
+PRIVATE_HEALTH = """
+import json
+from urllib.request import urlopen
+with urlopen('http://127.0.0.1:8000/health', timeout=5) as response:
+    health = json.load(response)
+if health != {'status': 'ok', 'db': 'ok'}:
+    raise SystemExit('Expected a healthy API and database')
 """
 BACKUP = """
 from zipfile import ZipFile
@@ -163,22 +180,28 @@ class Compose:
 
     def restart(self):
         self.stop_writers()
-        self.call("remove stopped application containers", "rm", "-f", "edge", "api", "backup")
+        self.remove_writers()
         # Reserve Caddy's static address before the API gets a dynamic address.
         for service in ("edge", "api", "backup"):
-            self.call(
-                f"start {service}",
-                "up",
-                "-d",
-                "--no-deps",
-                "--no-build",
-                "--pull",
-                "never",
-                "--wait",
-                "--wait-timeout",
-                "120",
-                service,
-            )
+            self.start(service)
+
+    def remove_writers(self):
+        self.call("remove stopped application containers", "rm", "-f", "edge", "api", "backup")
+
+    def start(self, service):
+        self.call(
+            f"start {service}",
+            "up",
+            "-d",
+            "--no-deps",
+            "--no-build",
+            "--pull",
+            "never",
+            "--wait",
+            "--wait-timeout",
+            "120",
+            service,
+        )
 
     def health(self, config):
         host = config["services"]["edge"]["environment"]["RS_PUBLIC_HOST"]
@@ -196,8 +219,11 @@ class Compose:
         if health != {"status": "ok", "db": "ok"}:
             raise UpdateError("Production API or database is unhealthy")
 
+    def health_private_api(self):
+        self.call("check private migrated API", "exec", "-T", "api", "python", "-c", PRIVATE_HEALTH)
 
-def prepare(current, candidate, tag, directory):
+
+def prepare(current, candidate, tag, directory, migration=None):
     old = current.config()
     new = candidate.config()
     for key in ("volumes", "networks"):
@@ -254,8 +280,20 @@ def prepare(current, candidate, tag, directory):
         "-c",
         HEADS,
     )
-    if set(new_heads.splitlines()) != expected:
+    target_revisions = set(new_heads.splitlines())
+    if migration is None and target_revisions != expected:
         raise UpdateError("Manual deployment required: candidate needs a database migration")
+    if migration is not None:
+        source, target = migration
+        if expected != {source} or target_revisions != {target}:
+            raise UpdateError("Declared migration does not match the database and release images")
+        if new["services"]["api"].get("ports") or new["services"]["api"].get("network_mode"):
+            raise UpdateError("Migration requires API ingress to remain private until activation")
+        run(
+            "verify a forward Alembic migration",
+            "docker", "run", "--rm", "--pull", "never", "--network", "none",
+            image_names(tag)["api"], "python", "-c", CHECK_MIGRATION_PATH, source, target,
+        )
     validate_edge(new["services"]["edge"], image_names(tag)["edge"])
 
 
@@ -280,8 +318,9 @@ def validate_edge(edge, image):
         "--entrypoint",
         "caddy",
     ]
-    for key in ("RS_PUBLIC_HOST", "RS_TLS_ISSUER"):
-        command += ["--env", f"{key}={edge['environment'][key]}"]
+    for key in ("RS_PUBLIC_HOST", "RS_TLS_ISSUER", "RS_KIOSK_TLS_ISSUER"):
+        if key in edge["environment"]:
+            command += ["--env", f"{key}={edge['environment'][key]}"]
     for mount in edge.get("volumes", []):
         if mount["type"] == "bind":
             command += [

@@ -154,6 +154,10 @@ jobs:
           grep -Fq 'id="root"' "$RUNNER_TEMP/regsys-index.html"
       - name: Restore database and photos from the mirror
         run: docker compose exec -T backup python - verify < deploy/tests/backup_delivery_smoke.py
+      - name: Verify migration and recover the previous database
+        run: python deploy/tests/migration_checkpoint_smoke.py
+      - name: Check updater release contracts
+        run: python -B -m unittest discover -s deploy/autoupdate -p 'test_*.py'
       - name: Clean up the disposable CI project
         if: always()
         run: |

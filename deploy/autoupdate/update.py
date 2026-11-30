@@ -14,9 +14,10 @@ from time import monotonic
 from urllib.error import HTTPError
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from compose_update import Compose, UpdateError, prepare
+from compose_update import HEADS, Compose, UpdateError, check_image_disk_space, prepare
 from github_release import GitHubRelease
-from release_bundle import DISK_RESERVE, OVERLAYS, unpack, version
+from migration import Migration
+from release_bundle import DISK_RESERVE, OVERLAYS, unpack, validate_migration, verify_image_tags, version
 from release_report import enqueue, flush, new_record, status_snapshot
 from release_signature import payload, verify
 
@@ -100,7 +101,15 @@ def recover(settings, state_path, state):
     tag = state["pending"]
     print(f"Restoring previous application release after interrupted {tag}", flush=True)
     previous = Compose(settings, state["active_dir"])
+    if transition := state.get("migration"):
+        migration = Migration(tag, *validate_migration(transition))
+        if state.get("snapshotting"):
+            migration.discard(previous)
+        else:
+            migration.restore(previous)
     previous.restart()
+    state.pop("migration", None)
+    state.pop("snapshotting", None)
     state.update(pending=None, blocked=tag)
     if "report" in state:
         state["report"]["outcome"] = "Выполнен откат"
@@ -155,6 +164,63 @@ def report_finish(root, settings, state, record, started, https, failure=None):
         print("Unable to queue deployment report", flush=True)
 
 
+def release_migration(directory, settings):
+    declaration = read_json(directory / "release.json").get("migration")
+    if declaration is None:
+        return None
+    if not settings.get("release_public_key"):
+        raise UpdateError("Database migrations require a trusted release signing key")
+    if settings.get("maintenance") == {"mode": "immediate"}:
+        raise UpdateError("Database migrations require a scheduled maintenance window")
+    return validate_migration(declaration)
+
+
+def record_install(state_path, state, tag, ready, record):
+    installed = dict(state, active_dir=str(ready), installed=tag, pending=None, blocked=None)
+    for key in ("migration", "activating", "snapshotting"):
+        installed.pop(key, None)
+    if record is not None:
+        installed["report"] = dict(record, outcome="Установлен")
+    save(state_path, installed)
+    state.clear()
+    state.update(installed)
+    if record is not None:
+        record["outcome"] = "Установлен"
+    print(f"Installed {tag}", flush=True)
+    try:
+        (ready / "images.tar").unlink(missing_ok=True)
+    except OSError:
+        print("Could not remove the installed release's image archive", flush=True)
+
+
+def cleanup_checkpoint(compose, state_path, state):
+    if checkpoint := state.get("checkpoint_cleanup"):
+        Migration(checkpoint["tag"], *validate_migration(checkpoint["transition"])).discard(compose)
+        new_state = dict(state)
+        new_state.pop("checkpoint_cleanup")
+        save(state_path, new_state)
+        state.pop("checkpoint_cleanup")
+
+
+def activate_migration(candidate, state_path, state, ready, record):
+    tag = state["pending"]
+    migration = Migration(tag, *validate_migration(state["migration"]))
+    if candidate.revisions() != {migration.target}:
+        raise UpdateError("Cannot activate: database differs from the committed migration")
+    # The new database may accept writes as soon as edge is up. Recovery must use it.
+    if record is not None:
+        record["outcome"] = "Проверка новой версии после миграции"
+    for service in ("api", "edge", "backup"):
+        candidate.start(service)
+    candidate.health(candidate.config())
+    state["checkpoint_cleanup"] = {"tag": tag, "transition": state["migration"]}
+    record_install(state_path, state, tag, ready, record)
+    try:
+        cleanup_checkpoint(candidate, state_path, state)
+    except UpdateError:
+        print("The migration checkpoint remains available for manual cleanup", flush=True)
+
+
 def apply_release(client, settings, root, state, tag, asset, record):
     state_path = root / "state.json"
     started = monotonic()
@@ -180,7 +246,8 @@ def apply_release(client, settings, root, state, tag, asset, record):
             return
         current = Compose(settings, state["active_dir"])
         candidate = Compose(settings, ready)
-        prepare(current, candidate, tag, ready)
+        transition = release_migration(ready, settings)
+        prepare(current, candidate, tag, ready, transition)
         if not in_window(settings.get("maintenance")):
             print("Maintenance window closed during preparation", flush=True)
             record = None
@@ -195,8 +262,22 @@ def apply_release(client, settings, root, state, tag, asset, record):
             if record is not None:
                 record.update(backup=backup, outcome="Запуск новой версии")
                 save(state_path, state)
-            candidate.restart()
-            candidate.health(candidate.config())
+            if transition is None:
+                candidate.restart()
+                candidate.health(candidate.config())
+            else:
+                migration = Migration(tag, *transition)
+                migration.check_snapshot_source(current)
+                state["migration"] = dict(zip(("from", "to"), transition))
+                state["snapshotting"] = True
+                save(state_path, state)
+                migration.snapshot(current)
+                state.pop("snapshotting")
+                save(state_path, state)
+                migration.migrate(candidate)
+                candidate.remove_writers()
+                candidate.start("api")
+                candidate.health_private_api()
         except (UpdateError, OSError, ValueError, KeyError):
             if record is not None:
                 record["outcome"] = "Требуется восстановление"
@@ -204,21 +285,13 @@ def apply_release(client, settings, root, state, tag, asset, record):
             if record is not None:
                 record["outcome"] = "Выполнен откат"
             raise
+        if transition is None:
+            record_install(state_path, state, tag, ready, record)
+        else:
+            state["activating"] = True
+            save(state_path, state)
+            activate_migration(candidate, state_path, state, ready, record)
         https = True
-        installed = dict(
-            state, active_dir=str(ready), installed=tag, pending=None, blocked=None
-        )
-        if record is not None:
-            installed["report"] = dict(record, outcome="Установлен")
-        save(state_path, installed)
-        state.update(installed)
-        if record is not None:
-            record["outcome"] = "Установлен"
-        print(f"Installed {tag}", flush=True)
-        try:
-            (ready / "images.tar").unlink(missing_ok=True)
-        except OSError:
-            print("Could not remove the installed release's image archive", flush=True)
     except (UpdateError, OSError, ValueError, KeyError) as error:
         if record is not None and record["outcome"] == "Остановка до переключения":
             failure = {
@@ -263,6 +336,11 @@ def update(settings, root, check_only):
         started = monotonic()
         https = None
         try:
+            if state.get("activating"):
+                ready = root / state["pending"]
+                activate_migration(Compose(settings, ready), state_path, state, ready, record)
+                https = True
+                return
             if record is not None:
                 record["outcome"] = "Требуется восстановление"
             https = recover(settings, state_path, state)
@@ -272,6 +350,8 @@ def update(settings, root, check_only):
             if record is not None:
                 report_finish(root, settings, state, record, started, https)
         return
+    if not check_only and state.get("checkpoint_cleanup"):
+        cleanup_checkpoint(Compose(settings, state["active_dir"]), state_path, state)
     if not check_only and (record := state.get("report")) is not None:
         report_finish(root, settings, state, record, monotonic(), None)
     if settings.get("maintenance") == {"mode": "immediate"} and not signed:
@@ -294,6 +374,51 @@ def update(settings, root, check_only):
     apply_release(client, settings, root, state, tag, asset, record)
 
 
+def manual_release(settings, root, tag, *, adopt):
+    version(tag)
+    state_path = root / "state.json"
+    state = read_json(state_path) if state_path.exists() else {}
+    if state.get("pending"):
+        raise UpdateError("An unfinished update must be resolved first")
+    if version(tag) < version(state.get("installed", settings.get("initial_version", "v0.0.0"))):
+        raise UpdateError("Cannot select a release older than the installed version")
+    if not settings.get("release_public_key"):
+        raise UpdateError("Manual release staging and adoption require a trusted signing key")
+    overlays = settings.get("overlays", [])
+    if not isinstance(overlays, list) or any(name not in OVERLAYS for name in overlays):
+        raise UpdateError("Unsupported Compose overlay")
+    settings["overlays"] = overlays
+    client = GitHubRelease(settings["repository"], os.getenv("REGSYS_GITHUB_TOKEN"))
+    offer = client.by_tag(tag)
+    if not offer:
+        raise UpdateError("A signed server package is not available for that tag")
+    _, asset = offer
+    verify_offer(client, settings, tag, asset)
+    ready = root / tag
+    if ready.exists() or ready.is_symlink():
+        trusted_local_path(ready)
+        for entry in ready.rglob("*"):
+            trusted_local_path(entry)
+    if not adopt:
+        ready = stage(client, tag, asset, root)
+        images = ready / "images.tar"
+        verify_image_tags(images, tag)
+        check_image_disk_space(images)
+        print(f"Staged package: {ready}", flush=True)
+        return
+    if (ready / "asset-digest").read_text() != asset["digest"]:
+        raise UpdateError("Installed directory does not match the signed package")
+    candidate = Compose(settings, ready)
+    configuration = candidate.config()
+    candidate.verify_baseline(configuration)
+    revisions = candidate.revisions()
+    heads = candidate.call("read installed image revisions", "exec", "-T", "api", "python", "-c", HEADS)
+    if not revisions or set(heads.splitlines()) != revisions:
+        raise UpdateError("Installed database and API image revisions differ")
+    candidate.health(configuration)
+    record_install(state_path, state, tag, ready, None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
@@ -306,6 +431,8 @@ def main():
     mode.add_argument(
         "--send-test", action="store_true", help="Send a test report without deploying"
     )
+    mode.add_argument("--stage-release", metavar="TAG", help="Download and verify a specific release")
+    mode.add_argument("--adopt-release", metavar="TAG", help="Record an already running signed release")
     args = parser.parse_args()
     try:
         if platform.system() == "Linux":
@@ -335,6 +462,12 @@ def main():
                 record["outcome"] = "Тестовое письмо"
                 enqueue(root, record)
                 return 0 if flush(root) else 1
+            if args.stage_release or args.adopt_release:
+                manual_release(
+                    settings, root, args.stage_release or args.adopt_release,
+                    adopt=args.adopt_release is not None,
+                )
+                return 0
             try:
                 update(settings, root, False)
             finally:

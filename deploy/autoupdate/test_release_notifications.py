@@ -194,6 +194,7 @@ class MailTests(unittest.TestCase):
                 root = Path(folder)
                 ready = root / TAG
                 ready.mkdir()
+                (ready / "release.json").write_text("{}")
                 current, candidate = Mock(), Mock()
                 current.backup.return_value = "regsys-20260101-010000.dump"
                 if fails:
