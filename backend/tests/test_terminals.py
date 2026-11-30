@@ -1,6 +1,7 @@
 """Терминалы: админка, авторизация по токену, отключение, ping (B2-01, B2-06, AD-02, NF-05)."""
 
-from datetime import date
+from datetime import date, datetime, timedelta
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.conference import Conference
 from app.models.device import Terminal
+from app.terminals import service
 from app.terminals.schemas import PingOut, TerminalOut, TerminalTokenOut
 from app.terminals.tokens import hash_token
 from tests.conftest import Devices
@@ -375,7 +377,8 @@ async def test_ping_shows_active_conference(
     [
         ("ready", 5, True),
         ("ready", 29, True),
-        ("ready", 45, False),  # heartbeat устарел
+        ("ready", 30, True),
+        ("ready", 31, False),
         ("offline", 5, False),
         ("error", 5, False),
         ("unknown", 5, False),
@@ -385,12 +388,20 @@ async def test_ping_shows_active_conference(
 async def test_ping_printer_online(
     admin_client: httpx.AsyncClient,
     devices: Devices,
+    monkeypatch: pytest.MonkeyPatch,
     status: str,
     seen_ago_s: float | None,
     online: bool,
 ) -> None:
     printer, _ = await devices.printer(status=status, seen_ago_s=seen_ago_s)
     _, token = await devices.terminal(printer=printer)
+    if seen_ago_s is not None:
+        assert printer.last_seen_at is not None
+        # Задержки подготовки БД и запроса не должны сдвигать возраст heartbeat.
+        now = printer.last_seen_at + timedelta(seconds=seen_ago_s)
+        clock = Mock(wraps=datetime)
+        clock.now.return_value = now
+        monkeypatch.setattr(service, "datetime", clock)
     assert (await _ping(admin_client, token)).printer_online is online
 
 

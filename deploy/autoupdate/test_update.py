@@ -194,6 +194,9 @@ class InstallationTests(unittest.TestCase):
 
     def assert_rolls_back(self, root, stage):
         old, new = Mock(), Mock()
+        ready = root / "candidate"
+        ready.mkdir()
+        (ready / "release.json").write_text("{}")
         if stage == "backup":
             old.backup.side_effect = UpdateError("Bad backup")
         else:
@@ -204,7 +207,7 @@ class InstallationTests(unittest.TestCase):
             patch("update.GitHubRelease") as github,
             patch("update.platform.system", return_value="Linux"),
             patch("update.platform.machine", return_value="x86_64"),
-            patch("update.stage", return_value=root / "candidate"),
+            patch("update.stage", return_value=ready),
             patch("update.in_window", return_value=True),
             patch("update.prepare"),
             patch("update.Compose", side_effect=[old, new, old]),
@@ -225,6 +228,7 @@ class InstallationTests(unittest.TestCase):
             root = Path(work)
             ready = root / "candidate"
             ready.mkdir()
+            (ready / "release.json").write_text("{}")
             (ready / "images.tar").write_bytes(b"loaded")
             config = {"initial_dir": "old", "repository": "team/project"}
             with (

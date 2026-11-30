@@ -1,6 +1,6 @@
 # Автообновление сервера
 
-Поддерживается Linux amd64 с systemd и Docker Compose v2. Служба проверяет GitHub каждые пять минут. Она скачивает стабильный релиз в отдельный каталог и применяет его в окно обслуживания или сразу в режиме `immediate`. При изменении схемы БД, настроек подключения или томов требуется ручное обновление.
+Поддерживается Linux amd64 с systemd и Docker Compose v2. Служба проверяет GitHub каждые пять минут. Она скачивает стабильный релиз в отдельный каталог и применяет его в окно обслуживания или сразу в режиме `immediate`. Изменение схемы допускается для подписанного выпуска с явно указанным переходом Alembic только в окно обслуживания. При изменении сети, настроек подключения или томов требуется ручное обновление. [Разовый переход на новый автообновлятор](FIRST-MIGRATION.md).
 
 ## Публикация
 
@@ -16,7 +16,7 @@
 
    ```sh
    install -d -m 0700 /etc/regsys /opt/regsys-updater /var/lib/regsys-update
-   install -m 0600 release_bundle.py github_release.py compose_update.py update.py release_report.py release_signature.py /opt/regsys-updater/
+   install -m 0600 release_bundle.py github_release.py compose_update.py migration.py update.py release_report.py release_signature.py /opt/regsys-updater/
    install -m 0644 regsys-update.service regsys-update.timer /etc/systemd/system/
    install -m 0600 update.example.json /etc/regsys/update.json
    ```

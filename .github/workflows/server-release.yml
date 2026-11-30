@@ -7,6 +7,14 @@ on:
         description: Existing stable tag (vMAJOR.MINOR.PATCH) on a commit with successful main CI
         type: string
         required: true
+      migration_from:
+        description: Installed Alembic revision for an automatic migration
+        type: string
+        required: false
+      migration_to:
+        description: Target Alembic revision for an automatic migration
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -50,6 +58,8 @@ jobs:
       - name: Build and package server images
         env:
           TAG: ${{ inputs.tag }}
+          MIGRATION_FROM: ${{ inputs.migration_from }}
+          MIGRATION_TO: ${{ inputs.migration_to }}
           POSTGRES_PASSWORD: release-build-only
           RS_SECRET_KEY: release-build-only
           RS_PUBLIC_HOST: release.example.test
@@ -63,7 +73,8 @@ jobs:
           docker compose -f docker-compose.prod.yml -f "$RUNNER_TEMP/release-images.yml" build api backup edge
           docker save -o "$RUNNER_TEMP/images.tar" "${images[@]}"
           python deploy/autoupdate/release_bundle.py "$TAG" "$RELEASE_COMMIT" \
-            "$RUNNER_TEMP/images.tar" "$RUNNER_TEMP/regsys-linux-amd64.tar.gz"
+            "$RUNNER_TEMP/images.tar" "$RUNNER_TEMP/regsys-linux-amd64.tar.gz" \
+            "$MIGRATION_FROM" "$MIGRATION_TO"
           sha256sum "$RUNNER_TEMP/regsys-linux-amd64.tar.gz"
       - uses: actions/upload-artifact@v4
         with:

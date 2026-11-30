@@ -109,14 +109,19 @@ async def test_claim_approve_and_token(admin: StaffClient, db: AsyncSession) -> 
     terminal_id = approved["terminal_id"]
     printer_id = approved["printer_id"]
     assert isinstance(terminal_id, int) and isinstance(printer_id, int)
+    terminal = await db.get(Terminal, terminal_id, populate_existing=True)
+    assert terminal is not None
+    approved_token_hash = terminal.token_hash
+    assert approved_token_hash is not None
 
     first = await pairing_status(admin, request_id)
     token = first["token"]
     # первый же опрос отдаёт токен и помечает заявку использованной
     assert first["status"] in {"approved", "claimed"}
     assert isinstance(token, str) and token.startswith("trm_")
+    assert hash_token(token) == approved_token_hash
 
-    # повторный опрос отдаёт тот же токен и переводит заявку в claimed
+    # Повторный опрос после потери ответа возвращает тот же действующий токен.
     second = await pairing_status(admin, request_id)
     assert second == {"status": "claimed", "token": token, "message": None}
 
@@ -231,6 +236,26 @@ async def test_expired_request_cannot_be_approved(admin: StaffClient, db: AsyncS
     r = await approve(admin, request_id)
     assert r.status_code == 409, r.text
     assert await db.scalar(select(Terminal.id)) is None
+
+
+async def test_claimed_terminal_token_outlives_pairing_window(
+    admin: StaffClient, db: AsyncSession
+) -> None:
+    conf = await make_conference(db)
+    request_id = await claim(admin, await issue_code(admin, conf.id))
+    assert (await approve(admin, request_id)).status_code == 200
+    token = (await pairing_status(admin, request_id))["token"]
+    assert isinstance(token, str)
+
+    row = await db.get(TerminalPairing, request_id, populate_existing=True)
+    assert row is not None
+    row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db.commit()
+
+    response = await admin.post(STATUS, json={"request_id": request_id, "secret": SECRET})
+    assert response.status_code == 410
+    assert response.json()["code"] == "pairing_expired"
+    assert (await terminal_ping(admin, token)).status_code == 200
 
 
 async def test_pending_request_expires_and_is_not_approvable(

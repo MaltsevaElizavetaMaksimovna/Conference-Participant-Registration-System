@@ -58,6 +58,10 @@ def pack(source, images, metadata, destination):
 
 
 def validate_metadata(metadata, tag):
+    if not isinstance(metadata, dict) or set(metadata) - {
+        "version", "platform", "commit", "migration"
+    }:
+        raise ValueError("Unexpected server release metadata")
     version(tag)
     if (
         metadata["version"] != tag
@@ -65,6 +69,23 @@ def validate_metadata(metadata, tag):
         or not re.fullmatch(r"[0-9a-f]{40}", metadata["commit"])
     ):
         raise ValueError("Release version, platform or source commit is invalid")
+    if "migration" in metadata:
+        validate_migration(metadata["migration"])
+
+
+def validate_migration(migration):
+    if (
+        not isinstance(migration, dict)
+        or set(migration) != {"from", "to"}
+        or any(
+            not isinstance(revision, str)
+            or not re.fullmatch(r"[a-zA-Z0-9_]{1,32}", revision)
+            for revision in migration.values()
+        )
+        or migration["from"] == migration["to"]
+    ):
+        raise ValueError("Invalid release migration declaration")
+    return migration["from"], migration["to"]
 
 
 def unpack(archive_path, directory, tag):
@@ -109,10 +130,15 @@ def verify_image_tags(path, tag):
 
 
 if __name__ == "__main__":
-    tag, commit, images_arg, output_arg = sys.argv[1:]
+    tag, commit, images_arg, output_arg, *migration_args = sys.argv[1:]
+    metadata = {"version": tag, "commit": commit, "platform": "linux/amd64"}
+    if migration_args:
+        start, end = migration_args
+        if start or end:
+            metadata["migration"] = {"from": start, "to": end}
     pack(
         Path.cwd(),
         Path(images_arg),
-        {"version": tag, "commit": commit, "platform": "linux/amd64"},
+        metadata,
         Path(output_arg),
     )

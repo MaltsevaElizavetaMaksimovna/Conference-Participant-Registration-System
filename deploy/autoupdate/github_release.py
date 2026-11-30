@@ -46,6 +46,18 @@ class GitHubRelease:
                 return None
         except ValueError:
             return None
+        return self.offer(release, require_signature)
+
+    def by_tag(self, tag):
+        version(tag)
+        with self.request(f"/tags/{tag}", "application/vnd.github+json") as response:
+            release = json.loads(response.read(1_000_000))
+        if release["draft"] or release["prerelease"] or release["tag_name"] != tag:
+            raise ValueError("Expected a published stable release for that tag")
+        return self.offer(release, True)
+
+    def offer(self, release, require_signature):
+        tag = release["tag_name"]
         assets = [asset for asset in release["assets"] if asset["name"] == ASSET]
         if not assets:
             return None
