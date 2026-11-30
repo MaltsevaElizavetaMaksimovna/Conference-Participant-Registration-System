@@ -361,10 +361,16 @@ rsync -a --exclude .env.prod --exclude dist --exclude .git \
 cd regsys
 set -a; . ./.env.prod; set +a
 ./deploy/build-release.sh
+docker compose -f docker-compose.prod.yml up -d --wait db
 docker compose -f docker-compose.prod.yml run --rm --no-deps api python -m app.cli migrate
 docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml ps
 ```
+
+При первом обновлении на конфигурацию с `RS_PROXY_IP_RANGE` пересоздайте сеть
+`proxy_api`. После проверки резервной копии, до замены файлов, выполните
+`docker compose down` с теми же Compose-файлами, настройками и именем проекта,
+с которыми запущен сервер. Не передавайте `--volumes`: данные нужны для миграции.
 
 Перед обновлением сделайте внеплановую копию:
 `docker compose -f docker-compose.prod.yml exec backup python -m scripts.backup now`

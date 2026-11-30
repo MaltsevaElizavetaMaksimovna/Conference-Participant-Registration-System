@@ -103,6 +103,8 @@ networks:
     ipam:
       config:
         - subnet: ${RS_PROXY_SUBNET:-172.30.240.0/28}
+          # Динамические адреса API не должны занимать выделенный адрес Caddy.
+          ip_range: ${RS_PROXY_IP_RANGE:-172.30.240.8/29}
 
 volumes:
   pgdata:
