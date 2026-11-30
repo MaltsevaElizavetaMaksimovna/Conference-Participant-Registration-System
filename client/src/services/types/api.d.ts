@@ -1288,7 +1288,7 @@ export interface paths {
         put?: never;
         /**
          * Статус заявки терминала
-         * @description Без токена. Секрет заявки обязателен. Пока `pending` — ждите; `approved`/`claimed` — в ответе `token`, сохраните его и работайте с `Authorization: Terminal <token>`; `rejected`/`expired` — покажите сообщение и запросите новый код. Токен выводится из секрета, поэтому повторный опрос вернёт тот же токен.
+         * @description Без токена. Секрет заявки обязателен. Пока `pending` — ждите; `approved`/`claimed` — в ответе `token`, сохраните его и работайте с `Authorization: Terminal <token>`; `rejected`/`expired` — покажите сообщение и запросите новый код. Токен выводится из секрета. До истечения срока заявки повторный опрос вернёт действующий токен. Если токен отозван или срок выдачи истёк, вернётся `410 pairing_expired`.
          */
         post: operations["pairing_terminal_status"];
         delete?: never;

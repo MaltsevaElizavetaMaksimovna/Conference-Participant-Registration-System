@@ -347,7 +347,8 @@ async def pairing_terminal_claim(
         "Без токена. Секрет заявки обязателен. Пока `pending` — ждите; `approved`/`claimed` — "
         "в ответе `token`, сохраните его и работайте с `Authorization: Terminal <token>`; "
         "`rejected`/`expired` — покажите сообщение и запросите новый код. Токен выводится из "
-        "секрета, поэтому повторный опрос вернёт тот же токен."
+        "секрета. До истечения срока заявки повторный опрос вернёт действующий токен. "
+        "Если токен отозван или срок выдачи истёк, вернётся `410 pairing_expired`."
     ),
     response_model=TerminalPairingStatusOut,
     responses=err(404, 410),
@@ -433,11 +434,13 @@ async def admin_terminal_pairings_list(
 async def admin_terminal_pairings_approve(
     pairing_id: int,
     body: TerminalPairingApproveIn,
+    request: Request,
     session: Session,
     current: CurrentStaff = Depends(get_current_staff),
 ) -> TerminalPairingAdminOut:
     item = await pairing.approve(
         session,
+        request.app.state.settings,
         pairing_id,
         name=body.name,
         terminal_id=body.terminal_id,

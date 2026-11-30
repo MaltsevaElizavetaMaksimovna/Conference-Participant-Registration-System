@@ -4,14 +4,18 @@
 В БД — только хеш токена, код живёт 30 минут и используется один раз.
 """
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.cli import migrate
+from app.core.errors import AppError
 from app.models.device import Printer
+from app.terminals import pairing
 from app.terminals.tokens import hash_token
 from tests.conftest import Devices, LoginAs, StaffClient
 
@@ -81,6 +85,37 @@ async def test_code_cannot_be_used_twice(admin: StaffClient, devices: Devices) -
     again = await pair(admin, code)
     assert again.status_code == 404, again.text
     assert again.json()["code"] == "pairing_code_invalid"
+
+
+async def test_parallel_code_exchanges_issue_one_token(temp_database_url: str) -> None:
+    migrate(temp_database_url)
+    engine = create_async_engine(temp_database_url)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    start = asyncio.Barrier(2)
+
+    async def exchange(code: str) -> str | None:
+        async with sessions() as session:
+            await start.wait()
+            try:
+                return await pairing.pair_agent(session, code)
+            except AppError as error:
+                assert error.code == "pairing_code_invalid"
+                return None
+
+    try:
+        async with sessions() as session:
+            printer, _ = await Devices(session).printer(token=False)
+            code, _ = await pairing.issue_printer_code(session, printer.id)
+
+        tokens = [token for token in await asyncio.gather(exchange(code), exchange(code)) if token]
+        assert len(tokens) == 1
+        async with sessions() as session:
+            saved = await session.get(Printer, printer.id)
+            assert saved is not None
+            assert saved.agent_token_hash == hash_token(tokens[0])
+            assert saved.pairing_code_hash is None
+    finally:
+        await engine.dispose()
 
 
 async def test_old_agent_token_stops_working(admin: StaffClient, devices: Devices) -> None:

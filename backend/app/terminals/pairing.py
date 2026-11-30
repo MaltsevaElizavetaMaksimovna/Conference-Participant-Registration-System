@@ -1,7 +1,7 @@
 """Подключение терминалов и агентов печати по короткому коду (pairing).
 
 Терминал присылает код конференции, имя и свой секрет. Заявка ждёт подтверждения
-администратора; после подтверждения терминал забирает токен, выведенный из секрета и
+администратора; после подтверждения терминал забирает токен, выведенный из хеша секрета и
 `RS_SECRET_KEY` (в БД — только хеш токена). Код агента печати выдаётся на принтер и
 обменивается на токен один раз.
 """
@@ -38,11 +38,11 @@ def _hash_secret(secret: str) -> str:
     return hashlib.sha256(secret.encode("utf-8")).hexdigest()
 
 
-def _terminal_token(settings: Settings, request_id: int, secret: str) -> str:
-    """Детерминированный токен: сервер может выдать его повторно, не храня открытым."""
+def _terminal_token(settings: Settings, context: str, request_id: int, proof: str) -> str:
+    """Детерминированный токен, который сервер не хранит в открытом виде."""
     digest = hmac.new(
         settings.secret_key.encode("utf-8"),
-        f"terminal-pairing:{request_id}:{secret}".encode(),
+        f"{context}:{request_id}:{proof}".encode(),
         hashlib.sha256,
     ).digest()
     return f"{TERMINAL_PREFIX}_{base64.urlsafe_b64encode(digest).rstrip(b'=').decode()}"
@@ -96,7 +96,7 @@ async def status(
 ) -> tuple[TerminalPairing, str | None]:
     """Статус заявки и (если подтверждена) токен терминала. Секрет обязателен."""
     pairing = await session.get(TerminalPairing, request_id, with_for_update=True)
-    if pairing is None or pairing.secret_hash != _hash_secret(secret):
+    if pairing is None or not hmac.compare_digest(pairing.secret_hash, _hash_secret(secret)):
         raise _not_found()
 
     if pairing.status == "pending" and pairing.expires_at <= datetime.now(UTC):
@@ -106,15 +106,26 @@ async def status(
     if pairing.status in {"approved", "claimed"}:
         if pairing.terminal_id is None:
             raise _expired()
-        terminal = await session.get(Terminal, pairing.terminal_id)
-        if terminal is None:
+        terminal = await session.get(Terminal, pairing.terminal_id, with_for_update=True)
+        if (
+            terminal is None
+            or not terminal.is_enabled
+            or terminal.token_hash is None
+            or pairing.expires_at <= datetime.now(UTC)
+        ):
             raise _expired()
-        token = _terminal_token(settings, pairing.id, secret)
-        terminal.token_hash = hash_token(token)
+        token = _terminal_token(settings, "terminal-pairing-v2", pairing.id, pairing.secret_hash)
+        if pairing.status == "claimed" and not hmac.compare_digest(
+            terminal.token_hash, hash_token(token)
+        ):
+            # Заявки, получившие токен до обновления, используют прежний формат.
+            token = _terminal_token(settings, "terminal-pairing", pairing.id, secret)
+        if not hmac.compare_digest(terminal.token_hash, hash_token(token)):
+            raise _expired()
         if pairing.status == "approved":
             pairing.status = "claimed"
             pairing.claimed_at = utcnow()
-        await session.commit()
+            await session.commit()
         return pairing, token
     return pairing, None
 
@@ -191,6 +202,7 @@ async def _pick_printer(
 
 async def approve(
     session: AsyncSession,
+    settings: Settings,
     pairing_id: int,
     *,
     name: str | None,
@@ -231,8 +243,6 @@ async def approve(
         terminal.name = terminal_name
         terminal.conference_id = pairing.conference_id
         terminal.printer_id = printer
-        # Переподключение: старый токен перестаёт работать, новый выдаст polling.
-        terminal.token_hash = None
         terminal.is_enabled = True
     else:
         clash = await session.scalar(select(Terminal.id).where(Terminal.name == terminal_name))
@@ -247,6 +257,13 @@ async def approve(
         session.add(terminal)
         await session.flush()
 
+    if pairing.expires_at <= datetime.now(UTC):
+        await session.rollback()
+        raise _expired()
+
+    # Только подтверждение устанавливает токен: опрос заявки не может его заменить.
+    token = _terminal_token(settings, "terminal-pairing-v2", pairing.id, pairing.secret_hash)
+    terminal.token_hash = hash_token(token)
     pairing.terminal_id = terminal.id
     pairing.printer_id = printer
     pairing.status = "approved"
@@ -279,7 +296,7 @@ async def reject(session: AsyncSession, pairing_id: int) -> None:
 
 async def issue_printer_code(session: AsyncSession, printer_id: int) -> tuple[str, datetime]:
     """Одноразовый код для агента печати; в БД — только хеш."""
-    printer = await session.get(Printer, printer_id)
+    printer = await session.get(Printer, printer_id, with_for_update=True)
     if printer is None:
         raise AppError("printer_not_found", "Принтер не найден", 404)
     code = generate_pairing_code()
@@ -294,7 +311,9 @@ async def pair_agent(session: AsyncSession, code: str) -> str:
     """Обменять код на токен агента. Код одноразовый."""
     normalized = normalize_pairing_code(code)
     printer = await session.scalar(
-        select(Printer).where(Printer.pairing_code_hash == hash_pairing_code(normalized))
+        select(Printer)
+        .where(Printer.pairing_code_hash == hash_pairing_code(normalized))
+        .with_for_update()
     )
     if printer is None or printer.pairing_code_expires_at is None:
         raise _invalid_code()

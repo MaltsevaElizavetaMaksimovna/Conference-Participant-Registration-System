@@ -423,9 +423,11 @@ export const terminalSlice = createSlice({
         builder.addCase(pollTerminalPairing.rejected, (state, action) => {
             if (action.meta.aborted) return;
             const code = action.payload?.code;
-            if (code === 'pairing_not_found') {
+            if (code === 'pairing_not_found' || code === 'pairing_expired') {
                 state.pairing.status = 'expired';
-                state.pairing.message = 'Заявка больше не существует. Запросите новый код';
+                state.pairing.message = code === 'pairing_expired'
+                    ? 'Срок действия заявки истёк. Запросите новый код'
+                    : 'Заявка больше не существует. Запросите новый код';
                 state.pairing.requestId = null;
                 state.pairing.secret = null;
                 writeStoredPairing(null);
