@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.conferences.service import conference_not_found
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.conference import Conference
@@ -24,12 +25,19 @@ from app.terminals.tokens import TERMINAL_PREFIX, generate_token, hash_token
 PRINTER_READY = "ready"
 
 
-def terminal_out(t: Terminal) -> TerminalOut:
+def terminal_out(
+    t: Terminal, printer: Printer | None = None, conference_title: str | None = None
+) -> TerminalOut:
     return TerminalOut(
         id=t.id,
         name=t.name,
         enabled=t.is_enabled,
+        conference_id=t.conference_id,
+        conference_title=conference_title,
         printer_id=t.printer_id,
+        printer_name=printer.name if printer else None,
+        printer_status=printer.status if printer else None,
+        printer_last_seen_at=printer.last_seen_at if printer else None,
         last_seen_at=t.last_seen_at,
         token_set=t.token_hash is not None,
     )
@@ -53,6 +61,11 @@ async def _check_printer(session: AsyncSession, printer_id: int | None) -> None:
         )
 
 
+async def _check_conference(session: AsyncSession, conference_id: int | None) -> None:
+    if conference_id is not None and await session.get(Conference, conference_id) is None:
+        raise conference_not_found()
+
+
 async def _name_exists(session: AsyncSession, name: str, *, exclude_id: int | None = None) -> bool:
     query = select(Terminal.id).where(Terminal.name == name)
     if exclude_id is not None:
@@ -64,22 +77,39 @@ async def list_terminals(
     session: AsyncSession, limit: int, offset: int
 ) -> tuple[list[TerminalOut], int]:
     total = await session.scalar(select(func.count()).select_from(Terminal)) or 0
-    rows = await session.scalars(select(Terminal).order_by(Terminal.id).limit(limit).offset(offset))
-    return [terminal_out(t) for t in rows], total
+    rows = await session.execute(
+        select(Terminal, Printer, Conference.title)
+        .outerjoin(Printer, Printer.id == Terminal.printer_id)
+        .outerjoin(Conference, Conference.id == Terminal.conference_id)
+        .order_by(Terminal.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [terminal_out(t, p, title) for t, p, title in rows], total
 
 
 async def create_terminal(session: AsyncSession, body: TerminalIn) -> TerminalOut:
     await _check_printer(session, body.printer_id)
+    await _check_conference(session, body.conference_id)
     if await _name_exists(session, body.name):
         raise _name_taken()
-    terminal = Terminal(name=body.name, is_enabled=body.enabled, printer_id=body.printer_id)
+    terminal = Terminal(
+        name=body.name,
+        is_enabled=body.enabled,
+        printer_id=body.printer_id,
+        conference_id=body.conference_id,
+    )
     session.add(terminal)
     try:
         await session.commit()
     except IntegrityError:  # гонка двух одинаковых имён: ловит уникальный индекс
         await session.rollback()
         raise _name_taken() from None
-    return terminal_out(terminal)
+    printer = await session.get(Printer, terminal.printer_id) if terminal.printer_id else None
+    title = await session.scalar(
+        select(Conference.title).where(Conference.id == terminal.conference_id)
+    )
+    return terminal_out(terminal, printer, title)
 
 
 async def update_terminal(session: AsyncSession, terminal_id: int, body: TerminalIn) -> TerminalOut:
@@ -89,6 +119,8 @@ async def update_terminal(session: AsyncSession, terminal_id: int, body: Termina
     changes = body.model_dump(exclude_unset=True)
     if "printer_id" in changes:
         await _check_printer(session, changes["printer_id"])
+    if "conference_id" in changes:
+        await _check_conference(session, changes["conference_id"])
     if await _name_exists(session, body.name, exclude_id=terminal_id):
         raise _name_taken()
     terminal.name = body.name
@@ -96,12 +128,18 @@ async def update_terminal(session: AsyncSession, terminal_id: int, body: Termina
         terminal.is_enabled = body.enabled
     if "printer_id" in changes:
         terminal.printer_id = body.printer_id
+    if "conference_id" in changes:
+        terminal.conference_id = body.conference_id
     try:
         await session.commit()
     except IntegrityError:
         await session.rollback()
         raise _name_taken() from None
-    return terminal_out(terminal)
+    printer = await session.get(Printer, terminal.printer_id) if terminal.printer_id else None
+    title = await session.scalar(
+        select(Conference.title).where(Conference.id == terminal.conference_id)
+    )
+    return terminal_out(terminal, printer, title)
 
 
 async def issue_terminal_token(session: AsyncSession, terminal_id: int) -> TerminalTokenOut:
@@ -118,12 +156,39 @@ async def issue_terminal_token(session: AsyncSession, terminal_id: int) -> Termi
 async def build_ping(
     session: AsyncSession, terminal: CurrentTerminal, settings: Settings
 ) -> PingOut:
-    """Состояние для экрана терминала: конференция, принтер терминала на связи или нет."""
-    conference = (
-        await session.execute(
-            select(Conference.title, Conference.badge_type).where(Conference.is_active).limit(1)
-        )
-    ).first()
+    """Состояние для экрана терминала: своя конференция, принтер на связи или нет."""
+    if terminal.conference_id is not None:
+        conference = (
+            await session.execute(
+                select(
+                    Conference.id,
+                    Conference.title,
+                    Conference.date_from,
+                    Conference.date_to,
+                    Conference.time_from,
+                    Conference.time_to,
+                    Conference.venue,
+                    Conference.badge_type,
+                ).where(Conference.id == terminal.conference_id)
+            )
+        ).first()
+    else:
+        conference = (
+            await session.execute(
+                select(
+                    Conference.id,
+                    Conference.title,
+                    Conference.date_from,
+                    Conference.date_to,
+                    Conference.time_from,
+                    Conference.time_to,
+                    Conference.venue,
+                    Conference.badge_type,
+                )
+                .where(Conference.is_active)
+                .limit(1)
+            )
+        ).first()
 
     printer_online = False
     if terminal.printer_id is not None:
@@ -144,7 +209,16 @@ async def build_ping(
         terminal_name=terminal.name,
         enabled=True,  # отключённый терминал получает 423 раньше, чем дойдёт сюда
         conference=(
-            PingConference(title=conference.title, badge_type=conference.badge_type)
+            PingConference(
+                id=conference.id,
+                title=conference.title,
+                date_from=conference.date_from,
+                date_to=conference.date_to,
+                time_from=conference.time_from,
+                time_to=conference.time_to,
+                venue=conference.venue,
+                badge_type=conference.badge_type,
+            )
             if conference
             else None
         ),

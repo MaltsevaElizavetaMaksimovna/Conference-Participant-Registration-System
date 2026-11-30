@@ -1,22 +1,37 @@
-import {ConfirmFrame, LoadingFrame, PrintingFrame, ScanFrame} from "~/modules/ScanModule";
+import {
+    ConfirmFrame, ConnectionFrame, LoadingFrame, PairingStatusFrame, PrintingFrame, ScanFrame,
+} from "~/modules/ScanModule";
 import {useAppDispatch, useAppSelector} from "~/hooks/redux";
 import {useEffect} from "react";
-import {terminalMounted, terminalUnmounted} from "~/store/reducers/TerminalSlice";
+import {resumePairing, terminalMounted, terminalUnmounted} from "~/store/reducers/TerminalSlice";
 import {SuccessFrame} from "~/modules/ScanModule/components/SuccessFrame";
 import {ErrorFrame} from "~/modules/ScanModule/components/ErrorFrame";
 import {OfflineFrame} from "~/modules/ScanModule/components/OfflineFrame";
 import {DisabledFrame} from "~/modules/ScanModule/components/DisabledFrame";
 import {useUsbScanner} from "~/modules/ScanModule/useUsbScanner";
+import type {PingConference} from "~/models/api";
 
+function formatConference(conference: PingConference): string {
+    const from = conference.date_from.split('-').reverse().join('.');
+    const to = conference.date_to.split('-').reverse().join('.');
+    const dates = from === to ? from : `${from} — ${to}`;
+    const time = conference.time_from && conference.time_to
+        ? `, ${conference.time_from.slice(0, 5)}–${conference.time_to.slice(0, 5)}`
+        : '';
+    const venue = conference.venue ? ` · ${conference.venue}` : '';
+    return `${dates}${time}${venue}`;
+}
 
 export const UserPanel = () => {
     const dispatch = useAppDispatch();
-    const {connection, screen, ping} = useAppSelector(state => state.terminalReducer);
+    const {connection, screen, ping, pairing} = useAppSelector(state => state.terminalReducer);
     useUsbScanner(connection === 'online' && !!ping?.conference &&
         (screen === 'idle' || screen === 'success' || screen === 'error'));
     useEffect(() => {
         dispatch(terminalMounted());
+        if (pairing.requestId !== null) dispatch(resumePairing());
         return () => { dispatch(terminalUnmounted()); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dispatch])
 
     const renderContent = () => {
@@ -25,6 +40,20 @@ export const UserPanel = () => {
         }
         if (connection === 'disabled') {
             return <DisabledFrame/>;
+        }
+        if (['claiming', 'pending', 'rejected', 'expired', 'error'].includes(pairing.status)) {
+            return <PairingStatusFrame/>;
+        }
+        if (pairing.status === 'approved') {
+            // Токен получен, ждём первого ping с конференцией
+            return <LoadingFrame/>;
+        }
+        if (connection === 'unpaired' ||
+            (connection === 'online' && ping !== null && ping.conference === null)) {
+            return <ConnectionFrame/>;
+        }
+        if (connection === 'unknown') {
+            return <LoadingFrame/>;
         }
 
         switch (screen) {
@@ -45,6 +74,13 @@ export const UserPanel = () => {
                 return null;
         }
     };
+
+    const unbound = connection === 'unpaired' ||
+        (connection === 'online' && ping !== null && ping.conference === null);
+    const statusText = connection === 'offline' ? 'Нет связи'
+        : connection === 'disabled' ? 'Отключён'
+            : unbound ? 'Не подключён' : 'Онлайн';
+    const statusOffline = connection === 'offline' || connection === 'disabled' || unbound;
 
     return (
         <div className="terminal_container">
@@ -69,9 +105,15 @@ export const UserPanel = () => {
                         <a style={{textDecoration: 'none', color: 'black'}} href='/'>Томский<br/>политехнический<br/>университет</a>
                     </div>
                 </div>
+                {ping?.conference && (
+                    <div className="terminal_conference">
+                        <span className="terminal_conference_title">{ping.conference.title}</span>
+                        <span className="terminal_conference_meta">{formatConference(ping.conference)}</span>
+                    </div>
+                )}
                 <div className="terminal_status">
-                    <span className={`terminal_status_dot ${connection === 'offline' ? 'terminal_status_dot--offline' : ''}`} />
-                    {connection === 'offline' ? 'Нет связи' : 'Онлайн'}
+                    <span className={`terminal_status_dot ${statusOffline ? 'terminal_status_dot--offline' : ''}`} />
+                    {statusText}
                 </div>
             </header>
 

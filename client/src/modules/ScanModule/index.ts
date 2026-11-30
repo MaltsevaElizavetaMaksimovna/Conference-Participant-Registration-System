@@ -6,3 +6,5 @@ export {DisabledFrame} from './components/DisabledFrame';
 export {SuccessFrame} from './components/SuccessFrame';
 export {ErrorFrame} from './components/ErrorFrame';
 export {OfflineFrame} from './components/OfflineFrame';
+export {ConnectionFrame} from './components/ConnectionFrame';
+export {PairingStatusFrame} from './components/PairingStatusFrame';

@@ -17,7 +17,7 @@ from app.models.participant import EventLog, Participant
 from app.models.printing import PrintJob
 from app.models.staff import StaffUser
 from app.participants.actions import DESK_PLACE
-from app.participants.card import find_active, get_card, participant_not_found
+from app.participants.card import find_participant, get_card, participant_not_found
 from app.registration.foreign_code import no_badge, printer_not_selected
 from app.registration.messages import format_registered_at
 from app.registration.result import make_store_key
@@ -27,12 +27,12 @@ from app.registration.service import register
 _require_print = require_staff(Permission.STICKERS_PRINT)
 
 
-async def _lock_active_conference(session: AsyncSession, participant_id: int) -> str:
-    # FOR SHARE не даёт сменить активную конференцию до завершения операции.
+async def _participant_badge_type(session: AsyncSession, participant_id: int) -> str:
+    # FOR SHARE не даёт изменить конференцию, пока идёт регистрация.
     badge_type = await session.scalar(
         select(Conference.badge_type)
         .join(Participant, Participant.conference_id == Conference.id)
-        .where(Participant.id == participant_id, Conference.is_active)
+        .where(Participant.id == participant_id)
         .with_for_update(read=True, of=Conference)
     )
     if badge_type is None:
@@ -68,7 +68,7 @@ async def _register_at_desk(
     with_sticker: bool,
     settings: Settings,
 ) -> RegisterOut:
-    badge_type = await _lock_active_conference(session, participant_id)
+    badge_type = await _participant_badge_type(session, participant_id)
     needs_sticker = with_sticker and badge_type != BadgeType.NONE
     printer_id = None
     if needs_sticker:
@@ -122,8 +122,9 @@ async def reprint_at_desk(
 async def _queue_reprint(
     session: AsyncSession, participant_id: int, user_id: int, idempotency_key: str | None
 ) -> int:
-    await _lock_active_conference(session, participant_id)
-    participant, badge_type = await find_active(session, participant_id, for_update=True)
+    await _participant_badge_type(session, participant_id)
+    participant, conference = await find_participant(session, participant_id, for_update=True)
+    badge_type = conference.badge_type
     store_key = None
     if idempotency_key is not None:
         # Блокировка участника сериализует повторы в этой области ключа.

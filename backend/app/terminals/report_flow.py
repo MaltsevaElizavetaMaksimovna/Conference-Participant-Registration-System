@@ -10,7 +10,8 @@ from app.core.enums import EventType, ParticipantStatus
 from app.core.errors import AppError
 from app.models.participant import EventLog, Participant
 from app.registration import messages
-from app.terminals.confirm_flow import check_scan_id, require_active_participant
+from app.terminals.conference import terminal_conference_id
+from app.terminals.confirm_flow import check_scan_id, require_terminal_participant
 from app.terminals.deps import CurrentTerminal
 from app.terminals.schemas import ReportErrorOut
 
@@ -30,7 +31,9 @@ async def report_error(
     в UPDATE закрывает гонку с регистрацией.
     """
     check_scan_id(settings, terminal, participant_id, scan_id)
-    await require_active_participant(session, participant_id)
+    await require_terminal_participant(
+        session, participant_id, await terminal_conference_id(session, terminal)
+    )
 
     marked = (
         await session.execute(

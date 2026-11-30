@@ -17,8 +17,9 @@ from tests.registration_helpers import make_conference, make_participant, utc
 URL = "/api/participants"
 
 
-async def names(c: httpx.AsyncClient, query: str = "") -> list[str]:
-    r = await c.get(f"{URL}?{query}")
+async def names(c: httpx.AsyncClient, conf: Conference, query: str = "") -> list[str]:
+    tail = f"&{query}" if query else ""
+    r = await c.get(f"{URL}?conference_id={conf.id}{tail}")
     assert r.status_code == 200, r.text
     page = r.json()
     assert page["total"] == len(page["items"])
@@ -49,8 +50,8 @@ async def viewer(login_as: LoginAs, db: AsyncSession) -> tuple[StaffClient, Conf
 
 
 async def test_case_insensitive_part_of_word(login_as: LoginAs, db: AsyncSession) -> None:
-    c, _ = await viewer(login_as, db)
-    assert await names(c, "q=ИВАН") == [
+    c, conf = await viewer(login_as, db)
+    assert await names(c, conf, "q=ИВАН") == [
         "Иванов Пётр Сергеевич",
         "Иванова Анна Олеговна",
         "Петров Иван Ильич",
@@ -58,23 +59,23 @@ async def test_case_insensitive_part_of_word(login_as: LoginAs, db: AsyncSession
 
 
 async def test_yo_and_ye_are_the_same(login_as: LoginAs, db: AsyncSession) -> None:
-    c, _ = await viewer(login_as, db)
-    assert await names(c, "q=Федоров") == ["Фёдоров Олег"]
-    assert await names(c, "q=фёдОРОВ") == ["Фёдоров Олег"]
-    assert await names(c, "q=петр") == ["Иванов Пётр Сергеевич", "Петров Иван Ильич"]
+    c, conf = await viewer(login_as, db)
+    assert await names(c, conf, "q=Федоров") == ["Фёдоров Олег"]
+    assert await names(c, conf, "q=фёдОРОВ") == ["Фёдоров Олег"]
+    assert await names(c, conf, "q=петр") == ["Иванов Пётр Сергеевич", "Петров Иван Ильич"]
 
 
 async def test_several_words_in_any_order(login_as: LoginAs, db: AsyncSession) -> None:
-    c, _ = await viewer(login_as, db)
-    assert await names(c, "q=Пётр Иванов") == ["Иванов Пётр Сергеевич"]
-    assert await names(c, "q=  олег   ФЁД ") == ["Фёдоров Олег"]
+    c, conf = await viewer(login_as, db)
+    assert await names(c, conf, "q=Пётр Иванов") == ["Иванов Пётр Сергеевич"]
+    assert await names(c, conf, "q=  олег   ФЁД ") == ["Фёдоров Олег"]
     # слова объединяются по И: ни у кого нет сразу «петр» и «олег»
-    assert await names(c, "q=Пётр Олег") == []
+    assert await names(c, conf, "q=Пётр Олег") == []
 
 
 async def test_nothing_found(login_as: LoginAs, db: AsyncSession) -> None:
-    c, _ = await viewer(login_as, db)
-    r = await c.get(URL, params={"q": "ыыыы"})
+    c, conf = await viewer(login_as, db)
+    r = await c.get(URL, params={"conference_id": conf.id, "q": "ыыыы"})
     assert r.status_code == 200, r.text
     assert r.json() == {"items": [], "total": 0}
 
@@ -85,37 +86,40 @@ async def test_nothing_found(login_as: LoginAs, db: AsyncSession) -> None:
 async def test_search_starts_from_min_chars(
     login_as: LoginAs, db: AsyncSession, settings: Settings
 ) -> None:
-    c, _ = await viewer(login_as, db)
+    c, conf = await viewer(login_as, db)
     assert settings.search_min_chars == 2
-    everyone = await names(c)
+    everyone = await names(c, conf)
     assert len(everyone) == 4
     # короче порога (и пустая строка) — поиска нет, отдаётся весь список
-    assert await names(c, "q=ф") == everyone
-    assert await names(c, "q=  ") == everyone
-    assert await names(c, "q=") == everyone
-    assert await names(c, "q=фё") == ["Фёдоров Олег"]
+    assert await names(c, conf, "q=ф") == everyone
+    assert await names(c, conf, "q=  ") == everyone
+    assert await names(c, conf, "q=") == everyone
+    assert await names(c, conf, "q=фё") == ["Фёдоров Олег"]
 
 
 async def test_like_wildcards_are_plain_text(login_as: LoginAs, db: AsyncSession) -> None:
-    c, _ = await viewer(login_as, db)
-    assert await names(c, "q=%25%25") == []
-    assert await names(c, "q=__") == []
-    assert await names(c, "q=ив%25") == []
+    c, conf = await viewer(login_as, db)
+    assert await names(c, conf, "q=%25%25") == []
+    assert await names(c, conf, "q=__") == []
+    assert await names(c, conf, "q=ив%25") == []
 
 
-async def test_only_active_conference(login_as: LoginAs, db: AsyncSession) -> None:
-    c, _ = await viewer(login_as, db)
+async def test_only_selected_conference(login_as: LoginAs, db: AsyncSession) -> None:
+    """Список отдаёт участников выбранной конференции, даже неактивной (две параллельно)."""
+    c, conf = await viewer(login_as, db)
     old = await make_conference(db, active=False, title="Прошлая")
     await make_participant(db, old, "OLD-1", last_name="Иванчук")
-    assert "Иванчук Пётр Сергеевич" not in await names(c, "q=иван")
-    assert len(await names(c)) == 4
+    assert "Иванчук Пётр Сергеевич" not in await names(c, conf, "q=иван")
+    assert len(await names(c, conf)) == 4
+    assert await names(c, old, "q=иван") == ["Иванчук Пётр Сергеевич"]
 
 
-async def test_no_active_conference_is_empty(login_as: LoginAs, db: AsyncSession) -> None:
+async def test_unknown_conference_is_empty(login_as: LoginAs, db: AsyncSession) -> None:
+    """Несуществующая конференция — пустой список, участники других не подмешиваются."""
     c = await login_as("participants.view")
     old = await make_conference(db, active=False)
     await make_participant(db, old)
-    r = await c.get(URL, params={"q": "иван"})
+    r = await c.get(URL, params={"conference_id": 999999, "q": "иван"})
     assert r.status_code == 200, r.text
     assert r.json() == {"items": [], "total": 0}
 
@@ -142,7 +146,7 @@ async def test_item_shape_and_flags(login_as: LoginAs, db: AsyncSession) -> None
     manual.is_manual_added = True
     await db.commit()
 
-    r = await c.get(URL)
+    r = await c.get(URL, params={"conference_id": conf.id})
     assert r.status_code == 200, r.text
     items = {p["id"]: p for p in r.json()["items"]}
     assert items[plain.id] == {
@@ -183,19 +187,19 @@ async def test_filters(login_as: LoginAs, db: AsyncSession) -> None:
     no_sticker.sticker_not_printed = True
     await db.commit()
 
-    assert await names(c, "filter=all") == [
+    assert await names(c, conf, "filter=all") == [
         "Иванов Пётр Сергеевич",
         "Петрова Анна Сергеевич",
         "Сидоров Олег Сергеевич",
     ]
-    assert await names(c, "filter=registered") == [
+    assert await names(c, conf, "filter=registered") == [
         "Иванов Пётр Сергеевич",
         "Сидоров Олег Сергеевич",
     ]
-    assert await names(c, "filter=not_registered") == ["Петрова Анна Сергеевич"]
-    assert await names(c, "filter=flagged") == ["Сидоров Олег Сергеевич"]
-    assert await names(c, "filter=registered&q=сид") == ["Сидоров Олег Сергеевич"]
-    bad = await c.get(URL, params={"filter": "nope"})
+    assert await names(c, conf, "filter=not_registered") == ["Петрова Анна Сергеевич"]
+    assert await names(c, conf, "filter=flagged") == ["Сидоров Олег Сергеевич"]
+    assert await names(c, conf, "filter=registered&q=сид") == ["Сидоров Олег Сергеевич"]
+    bad = await c.get(URL, params={"conference_id": conf.id, "filter": "nope"})
     assert bad.status_code == 422
     assert bad.json()["code"] == "validation_error"
 
@@ -209,28 +213,28 @@ async def test_sort(login_as: LoginAs, db: AsyncSession) -> None:
     await make_participant(db, conf, "P-4", last_name="Елисеев")
 
     by_name = ["Борисов", "Елисеев", "Ёлкин", "Яковлев"]
-    assert [n.split()[0] for n in await names(c)] == by_name
-    assert [n.split()[0] for n in await names(c, "sort=name")] == by_name
+    assert [n.split()[0] for n in await names(c, conf)] == by_name
+    assert [n.split()[0] for n in await names(c, conf, "sort=name")] == by_name
     # незарегистрированные всегда в конце, между собой — по ФИО
-    assert [n.split()[0] for n in await names(c, "sort=registered_at")] == [
+    assert [n.split()[0] for n in await names(c, conf, "sort=registered_at")] == [
         "Ёлкин",
         "Яковлев",
         "Борисов",
         "Елисеев",
     ]
-    assert [n.split()[0] for n in await names(c, "sort=-registered_at")] == [
+    assert [n.split()[0] for n in await names(c, conf, "sort=-registered_at")] == [
         "Яковлев",
         "Ёлкин",
         "Борисов",
         "Елисеев",
     ]
-    bad = await c.get(URL, params={"sort": "id"})
+    bad = await c.get(URL, params={"conference_id": conf.id, "sort": "id"})
     assert bad.status_code == 422
 
 
 async def test_pagination(login_as: LoginAs, db: AsyncSession) -> None:
-    c, _ = await viewer(login_as, db)
-    r = await c.get(URL, params={"limit": 2, "offset": 1})
+    c, conf = await viewer(login_as, db)
+    r = await c.get(URL, params={"conference_id": conf.id, "limit": 2, "offset": 1})
     assert r.status_code == 200, r.text
     page = r.json()
     assert page["total"] == 4
@@ -238,7 +242,7 @@ async def test_pagination(login_as: LoginAs, db: AsyncSession) -> None:
         "Иванова Анна Олеговна",
         "Петров Иван Ильич",
     ]
-    r = await c.get(URL, params={"q": "иван", "limit": 1})
+    r = await c.get(URL, params={"conference_id": conf.id, "q": "иван", "limit": 1})
     assert r.json()["total"] == 3
     assert len(r.json()["items"]) == 1
 
@@ -271,10 +275,10 @@ async def test_search_1000_participants_within_limit(
 
     for query in ("фамилия05", "имя3 отчество1", "фам", "ыыыы"):
         started = time.perf_counter()
-        r = await c.get(URL, params={"q": query, "limit": 200})
+        r = await c.get(URL, params={"conference_id": conf.id, "q": query, "limit": 200})
         elapsed = time.perf_counter() - started
         assert r.status_code == 200, r.text
         assert elapsed < settings.search_timeout_s, (query, elapsed)
     assert r.json()["total"] == 0
-    r = await c.get(URL, params={"q": "фамилия05"})
+    r = await c.get(URL, params={"conference_id": conf.id, "q": "фамилия05"})
     assert r.json()["total"] == 100

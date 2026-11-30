@@ -7,9 +7,11 @@ import type {
     UserOut,
     PermissionOut,
     TerminalIn,
-    TerminalTokenOut, PrinterIn, UserCreateIn, RoleIn
+    TerminalTokenOut, PrinterIn, UserCreateIn, RoleIn,
+    TerminalPairingAdminOut, TerminalPairingApproveIn,
 } from '~/models/api';
 import {AdminService} from "~/services/AdminService";
+import ConferenceService from "~/services/ConferenceService";
 import type {Errors} from "~/models/Errors";
 
 interface SettingsState {
@@ -19,11 +21,20 @@ interface SettingsState {
     roles: RoleOut[];
     permissions: PermissionOut[];
 
+    /** Заявки терминалов на подключение; фильтр — по выбранной конференции. */
+    pairings: TerminalPairingAdminOut[];
+    pairingsStatus: 'idle' | 'loading' | 'success' | 'error';
+    pairingsError: Errors | null;
+
     status: 'idle' | 'loading' | 'success' | 'error';
     actionStatus: 'idle' | 'loading' | 'success' | 'error';
     error: Errors | null;
 
     lastIssuedToken: string | null;
+    /** Код подключения конференции; показывается один раз. */
+    conferenceCode: {conferenceId: number; code: string} | null;
+    /** Код подключения агента печати; показывается один раз. */
+    printerCode: {printerId: number; code: string; expiresAt: string} | null;
 }
 
 const initialState: SettingsState = {
@@ -32,10 +43,18 @@ const initialState: SettingsState = {
     users: [],
     roles: [],
     permissions: [],
+
+    pairings: [],
+    pairingsStatus: 'idle',
+    pairingsError: null,
+
     status: 'idle',
     actionStatus: 'idle',
     error: null,
+
     lastIssuedToken: null,
+    conferenceCode: null,
+    printerCode: null,
 };
 
 export const fetchTerminals = createAsyncThunk(
@@ -238,6 +257,84 @@ export const deleteRole = createAsyncThunk<
         }
     });
 
+export const fetchPairings = createAsyncThunk<
+    TerminalPairingAdminOut[],
+    {conferenceId: number | null; status?: string},
+    { rejectValue: Errors }
+>(
+    'settings/fetchPairings',
+    async ({conferenceId, status}, {rejectWithValue}) => {
+        try {
+            const res = await AdminService.listTerminalPairings(conferenceId, status);
+            return res.data;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    });
+
+export const approvePairing = createAsyncThunk<
+    TerminalPairingAdminOut,
+    {pairingId: number; conferenceId: number | null; data: TerminalPairingApproveIn},
+    { rejectValue: Errors }
+>(
+    'settings/approvePairing',
+    async ({pairingId, conferenceId, data}, {rejectWithValue, dispatch}) => {
+        try {
+            const res = await AdminService.approveTerminalPairing(pairingId, data);
+            void dispatch(fetchPairings({conferenceId}));
+            void dispatch(fetchTerminals());
+            void dispatch(fetchPrinters());
+            return res.data;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    });
+
+export const rejectPairing = createAsyncThunk<
+    void,
+    {pairingId: number; conferenceId: number | null},
+    { rejectValue: Errors }
+>(
+    'settings/rejectPairing',
+    async ({pairingId, conferenceId}, {rejectWithValue, dispatch}) => {
+        try {
+            await AdminService.rejectTerminalPairing(pairingId);
+            void dispatch(fetchPairings({conferenceId}));
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    });
+
+export const issueConferenceCode = createAsyncThunk<
+    {conferenceId: number; code: string},
+    number,
+    { rejectValue: Errors }
+>(
+    'settings/issueConferenceCode',
+    async (conferenceId, {rejectWithValue}) => {
+        try {
+            const res = await ConferenceService.issuePairingCode(conferenceId);
+            return {conferenceId, code: res.data.code};
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    });
+
+export const issuePrinterCode = createAsyncThunk<
+    {printerId: number; code: string; expiresAt: string},
+    number,
+    { rejectValue: Errors }
+>(
+    'settings/issuePrinterCode',
+    async (printerId, {rejectWithValue}) => {
+        try {
+            const res = await AdminService.issuePrinterPairingCode(printerId);
+            return {printerId, code: res.data.code, expiresAt: res.data.expires_at};
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    });
+
 export const settingsSlice = createSlice({
     name: 'settings',
     initialState,
@@ -248,6 +345,17 @@ export const settingsSlice = createSlice({
         clearActionStatus(state) {
             state.actionStatus = 'idle';
             state.error = null;
+        },
+        clearConferenceCode(state) {
+            state.conferenceCode = null;
+        },
+        clearPrinterCode(state) {
+            state.printerCode = null;
+        },
+        clearPairings(state) {
+            state.pairings = [];
+            state.pairingsStatus = 'idle';
+            state.pairingsError = null;
         }
     },
     extraReducers: (builder) => {
@@ -352,8 +460,73 @@ export const settingsSlice = createSlice({
             state.actionStatus = 'error';
             state.error = action.payload ?? null;
         });
+
+        builder.addCase(fetchPairings.pending, (state) => {
+            state.pairingsStatus = 'loading';
+            state.pairingsError = null;
+        });
+        builder.addCase(fetchPairings.fulfilled, (state, action) => {
+            state.pairingsStatus = 'success';
+            state.pairings = action.payload;
+        });
+        builder.addCase(fetchPairings.rejected, (state, action) => {
+            state.pairingsStatus = 'error';
+            state.pairingsError = action.payload ?? null;
+        });
+
+        builder.addCase(approvePairing.pending, (state) => {
+            state.actionStatus = 'loading';
+            state.error = null;
+        });
+        builder.addCase(approvePairing.fulfilled, (state) => {
+            state.actionStatus = 'success';
+        });
+        builder.addCase(approvePairing.rejected, (state, action) => {
+            state.actionStatus = 'error';
+            state.error = action.payload ?? null;
+        });
+
+        builder.addCase(rejectPairing.pending, (state) => {
+            state.actionStatus = 'loading';
+            state.error = null;
+        });
+        builder.addCase(rejectPairing.fulfilled, (state) => {
+            state.actionStatus = 'success';
+        });
+        builder.addCase(rejectPairing.rejected, (state, action) => {
+            state.actionStatus = 'error';
+            state.error = action.payload ?? null;
+        });
+
+        builder.addCase(issueConferenceCode.pending, (state) => {
+            state.actionStatus = 'loading';
+            state.error = null;
+        });
+        builder.addCase(issueConferenceCode.fulfilled, (state, action) => {
+            state.actionStatus = 'success';
+            state.conferenceCode = {conferenceId: action.payload.conferenceId, code: action.payload.code};
+        });
+        builder.addCase(issueConferenceCode.rejected, (state, action) => {
+            state.actionStatus = 'error';
+            state.error = action.payload ?? null;
+        });
+
+        builder.addCase(issuePrinterCode.pending, (state) => {
+            state.actionStatus = 'loading';
+            state.error = null;
+        });
+        builder.addCase(issuePrinterCode.fulfilled, (state, action) => {
+            state.actionStatus = 'success';
+            state.printerCode = action.payload;
+        });
+        builder.addCase(issuePrinterCode.rejected, (state, action) => {
+            state.actionStatus = 'error';
+            state.error = action.payload ?? null;
+        });
     },
 });
 
-export const {clearLastToken, clearActionStatus} = settingsSlice.actions;
+export const {
+    clearLastToken, clearActionStatus, clearConferenceCode, clearPrinterCode, clearPairings,
+} = settingsSlice.actions;
 export const settingsReducer = settingsSlice.reducer;

@@ -10,6 +10,8 @@ class ProfileActive(BaseModel):
     full_name: str = Field(examples=["Иванов Пётр Сергеевич"])
     position: str | None = Field(examples=["Инженер"])
     organization: str | None = Field(examples=["ООО Ромашка"])
+    conference_title: str = Field(examples=["Конференция «Инновации-2026»"])
+    conference_venue: str | None = Field(examples=["Корпус 1, ауд. 234"])
     photo_url: str | None = Field(
         description="Относительная ссылка на фото; null, если фото нет",
         examples=["/api/public/profile/Zk3x9QnS7Vb2LmT4/photo"],

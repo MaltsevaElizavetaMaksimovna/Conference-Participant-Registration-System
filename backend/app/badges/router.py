@@ -115,6 +115,8 @@ async def public_profile(
         full_name=full_name(*record.name_parts),
         position=(record.position or "").strip() or None,
         organization=(record.organization or "").strip() or None,
+        conference_title=record.conference_title,
+        conference_venue=(record.conference_venue or "").strip() or None,
         photo_url=f"/api/public/profile/{token}/photo" if record.photo_path else None,
     )
 

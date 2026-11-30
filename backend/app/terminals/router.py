@@ -2,17 +2,22 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import Limit, Offset, Page, err
 from app.api.deps import staff, terminal
+from app.auth.deps import CurrentStaff, get_current_staff
 from app.core.config import Settings
 from app.core.db import get_session
+from app.core.errors import AppError
 from app.core.permissions import Permission
-from app.terminals import confirm_flow, print_status, report_flow, scan_flow, service
+from app.terminals import confirm_flow, pairing, print_status, report_flow, scan_flow, service
 from app.terminals.deps import CurrentTerminal, get_current_terminal
+from app.terminals.ratelimit import get_pairing_limiter
 from app.terminals.schemas import (
+    AgentPairIn,
+    AgentPairOut,
     ConfirmIn,
     ConfirmOut,
     PingOut,
@@ -25,6 +30,12 @@ from app.terminals.schemas import (
     ScanOut,
     TerminalIn,
     TerminalOut,
+    TerminalPairingAdminOut,
+    TerminalPairingApproveIn,
+    TerminalPairingClaimOut,
+    TerminalPairingIn,
+    TerminalPairingStatusIn,
+    TerminalPairingStatusOut,
     TerminalPrintJobOut,
     TerminalTokenOut,
 )
@@ -283,6 +294,176 @@ async def admin_terminals_token(terminal_id: int, session: Session) -> TerminalT
     return await service.issue_terminal_token(session, terminal_id)
 
 
+pairing_router = APIRouter(prefix="/pairing", tags=["pairing"])
+admin_pairing_router = APIRouter(prefix="/admin/terminal-pairings", tags=["admin: terminals"])
+
+
+def _limit_pairing(request: Request) -> None:
+    ip = request.client.host if request.client else "unknown"
+    retry_after = get_pairing_limiter(request.app).hit(ip)
+    if retry_after is not None:
+        raise AppError(
+            "too_many_requests",
+            "Слишком много попыток подключения. Повторите позже",
+            429,
+            {"retry_after_s": retry_after},
+        )
+
+
+@pairing_router.post(
+    "/terminal",
+    operation_id="pairing_terminal_claim",
+    summary="Заявка терминала на подключение",
+    description=(
+        "Без токена. Терминал присылает код конференции из панели, своё имя и секрет "
+        "(32+ символа, хранится только у терминала), создаёт заявку и опрашивает "
+        "`POST /api/pairing/terminal/status`. Администратор подтверждает заявку в панели. "
+        "Код ищется по хешу; лимит попыток с одного IP."
+    ),
+    status_code=201,
+    response_model=TerminalPairingClaimOut,
+    responses=err(404, (429, "`too_many_requests`: слишком много попыток")),
+)
+async def pairing_terminal_claim(
+    body: TerminalPairingIn, request: Request, session: Session
+) -> TerminalPairingClaimOut:
+    _limit_pairing(request)
+    row = await pairing.claim(
+        session,
+        code=body.code,
+        name=body.name,
+        secret=body.secret,
+        ip=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    return TerminalPairingClaimOut(request_id=row.id, status="pending", expires_at=row.expires_at)
+
+
+@pairing_router.post(
+    "/terminal/status",
+    operation_id="pairing_terminal_status",
+    summary="Статус заявки терминала",
+    description=(
+        "Без токена. Секрет заявки обязателен. Пока `pending` — ждите; `approved`/`claimed` — "
+        "в ответе `token`, сохраните его и работайте с `Authorization: Terminal <token>`; "
+        "`rejected`/`expired` — покажите сообщение и запросите новый код. Токен выводится из "
+        "секрета, поэтому повторный опрос вернёт тот же токен."
+    ),
+    response_model=TerminalPairingStatusOut,
+    responses=err(404, 410),
+)
+async def pairing_terminal_status(
+    body: TerminalPairingStatusIn, request: Request, session: Session
+) -> TerminalPairingStatusOut:
+    settings: Settings = request.app.state.settings
+    row, token = await pairing.status(
+        session, settings, request_id=body.request_id, secret=body.secret
+    )
+    message = None
+    if row.status == "rejected":
+        message = "Заявка отклонена администратором"
+    elif row.status == "expired":
+        message = "Срок действия заявки истёк. Запросите новый код"
+    return TerminalPairingStatusOut(
+        status=row.status,  # type: ignore[arg-type]
+        token=token,
+        message=message,
+    )
+
+
+@pairing_router.post(
+    "/agent",
+    operation_id="pairing_agent",
+    summary="Обменять код на токен агента печати",
+    description=(
+        "Без авторизации. Код выдаёт администратор на принтер (показывается один раз, "
+        "живёт 30 минут). В ответе токен `agt_…`; агент сохраняет его у себя. Повторный "
+        "обмен того же кода невозможен."
+    ),
+    response_model=AgentPairOut,
+    responses=err(404, 410, (429, "`too_many_requests`: слишком много попыток")),
+)
+async def pairing_agent(body: AgentPairIn, request: Request, session: Session) -> AgentPairOut:
+    _limit_pairing(request)
+    token = await pairing.pair_agent(session, body.code)
+    return AgentPairOut(token=token)
+
+
+@admin_pairing_router.get(
+    "",
+    operation_id="admin_terminal_pairings_list",
+    summary="Заявки терминалов",
+    description="Разрешение: `devices.manage`. Новые сверху; фильтры по конференции и статусу.",
+    response_model=list[TerminalPairingAdminOut],
+    dependencies=staff(_ADMIN),
+    responses=err(401, 403),
+)
+async def admin_terminal_pairings_list(
+    session: Session,
+    conference_id: Annotated[int | None, Query(description="Только эта конференция")] = None,
+    status: Annotated[str | None, Query(description="pending/approved/...")] = None,
+    limit: Limit = 50,
+) -> list[TerminalPairingAdminOut]:
+    items = await pairing.list_pairings(
+        session, conference_id=conference_id, status=status, limit=limit
+    )
+    return [TerminalPairingAdminOut.model_validate(item) for item in items]
+
+
+@admin_pairing_router.post(
+    "/{pairing_id}/approve",
+    operation_id="admin_terminal_pairings_approve",
+    summary="Подтвердить заявку терминала",
+    description=(
+        "Разрешение: `devices.manage`. Создаёт терминал (или перепривязывает существующий "
+        "`terminal_id`) и при необходимости создаёт принтер. Терминал получит токен при "
+        "следующем опросе статуса. Повторное подтверждение — `409 pairing_already_processed`."
+    ),
+    response_model=TerminalPairingAdminOut,
+    dependencies=staff(_ADMIN, write=True),
+    responses=err(
+        401,
+        403,
+        404,
+        (409, "`pairing_already_processed`, `name_taken`"),
+        (410, "`pairing_expired`: срок заявки истёк"),
+        422,
+    ),
+)
+async def admin_terminal_pairings_approve(
+    pairing_id: int,
+    body: TerminalPairingApproveIn,
+    session: Session,
+    current: CurrentStaff = Depends(get_current_staff),
+) -> TerminalPairingAdminOut:
+    item = await pairing.approve(
+        session,
+        pairing_id,
+        name=body.name,
+        terminal_id=body.terminal_id,
+        printer_id=body.printer_id,
+        printer_name=body.printer_name,
+        windows_printer_name=body.windows_printer_name,
+        user_id=current.user_id,
+    )
+    return TerminalPairingAdminOut.model_validate(item)
+
+
+@admin_pairing_router.post(
+    "/{pairing_id}/reject",
+    operation_id="admin_terminal_pairings_reject",
+    summary="Отклонить заявку терминала",
+    description="Разрешение: `devices.manage`. Терминал получит `rejected`.",
+    status_code=204,
+    dependencies=staff(_ADMIN, write=True),
+    responses=err(401, 403, 404, (409, "`pairing_already_processed`")),
+)
+async def admin_terminal_pairings_reject(pairing_id: int, session: Session) -> None:
+    await pairing.reject(session, pairing_id)
+
+
 router = APIRouter()
 router.include_router(terminal_router)
 router.include_router(admin_router)
+router.include_router(pairing_router)
+router.include_router(admin_pairing_router)

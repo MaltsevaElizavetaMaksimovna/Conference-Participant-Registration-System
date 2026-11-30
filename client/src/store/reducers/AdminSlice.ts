@@ -17,6 +17,24 @@ import {DeskService} from "~/services/DeskService";
 
 type ParticipantFilters = Required<ParticipantListParams>;
 
+interface AdminThunkState {
+    adminReducer: AdminState;
+    conferenceReducer: {currentId: number | null};
+}
+
+function currentConferenceId(state: unknown): number | null {
+    return (state as AdminThunkState).conferenceReducer.currentId;
+}
+
+function noConferenceError(): Errors {
+    return {
+        errorType: 'validationError',
+        kind: 'business',
+        message: 'Сначала выберите рабочую конференцию в шапке панели',
+        code: 'conference_not_selected',
+    };
+}
+
 export interface AdminState {
     participants: ParticipantShort[];
     listTotal: number;
@@ -83,13 +101,20 @@ export const fetchParticipants = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'admin/fetchParticipants',
-    async (params, {getState, rejectWithValue}) => {
+    async (params, {getState, rejectWithValue, signal}) => {
+        const state = getState() as AdminThunkState;
+        const conferenceId = state.conferenceReducer.currentId;
+        if (conferenceId === null) return rejectWithValue(noConferenceError());
         try {
-            const {filters} = (getState() as {adminReducer: AdminState}).adminReducer;
-            return (await ParticipantService.list({...filters, ...params})).data;
+            const {filters} = state.adminReducer;
+            return (await ParticipantService.list(
+                {...filters, ...params, conference_id: conferenceId}, signal)).data;
         } catch (e) {
             return rejectWithValue(parseError(e));
         }
+    },
+    {
+        condition: (_, {getState}) => currentConferenceId(getState()) !== null,
     }
 )
 
@@ -99,13 +124,18 @@ export const fetchParticipantsStats = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'admin/fetchParticipantsStats',
-    async (_, {rejectWithValue}) => {
+    async (_, {getState, rejectWithValue, signal}) => {
+        const conferenceId = currentConferenceId(getState());
+        if (conferenceId === null) return rejectWithValue(noConferenceError());
         try {
-            const response = await ParticipantService.stats();
+            const response = await ParticipantService.stats(conferenceId, signal);
             return response.data
         } catch (e) {
             return rejectWithValue(parseError(e));
         }
+    },
+    {
+        condition: (_, {getState}) => currentConferenceId(getState()) !== null,
     }
 )
 
@@ -126,17 +156,22 @@ export const fetchParticipantById = createAsyncThunk<
 
 export const createParticipant = createAsyncThunk<
     ParticipantCreatedOut,
-    ParticipantCreateIn,
+    Omit<ParticipantCreateIn, 'conference_id'>,
     { rejectValue: Errors }
 >(
     'admin/createParticipant',
-    async (data, {rejectWithValue}) => {
+    async (data, {getState, rejectWithValue}) => {
+        const conferenceId = currentConferenceId(getState());
+        if (conferenceId === null) return rejectWithValue(noConferenceError());
         try {
-            const response = await ParticipantService.create(data);
+            const response = await ParticipantService.create({...data, conference_id: conferenceId});
             return response.data
         } catch (e) {
             return rejectWithValue(parseError(e));
         }
+    },
+    {
+        condition: (_, {getState}) => currentConferenceId(getState()) !== null,
     }
 )
 
@@ -158,16 +193,21 @@ export const updateParticipant = createAsyncThunk<
 
 export const checkDuplicates = createAsyncThunk<
     DuplicatesOut,
-    CheckDuplicatesIn,
+    Omit<CheckDuplicatesIn, 'conference_id'>,
     { rejectValue: Errors }
 >(
     'admin/checkDuplicates',
-    async (data, {rejectWithValue}) => {
+    async (data, {getState, rejectWithValue}) => {
+        const conferenceId = currentConferenceId(getState());
+        if (conferenceId === null) return rejectWithValue(noConferenceError());
         try {
-            return (await ParticipantService.checkDuplicates(data)).data;
+            return (await ParticipantService.checkDuplicates({...data, conference_id: conferenceId})).data;
         } catch (e) {
             return rejectWithValue(parseError(e));
         }
+    },
+    {
+        condition: (_, {getState}) => currentConferenceId(getState()) !== null,
     }
 )
 
@@ -264,6 +304,19 @@ export const adminSlice = createSlice({
         },
         resetFilters(state) {
             state.filters = initialFilters;
+        },
+        /** Сброс данных при смене рабочей конференции: чужие строки не должны мигать. */
+        resetForConference(state) {
+            state.participants = [];
+            state.listTotal = 0;
+            state.listStatus = 'idle';
+            state.listError = null;
+            if (state.filters.offset !== 0) state.filters = {...state.filters, offset: 0};
+            state.stats = null;
+            state.selectedId = null;
+            state.selected = null;
+            state.selectedStatus = 'idle';
+            state.selectedError = null;
         },
         selectParticipant(state, action: PayloadAction<number>) {
             state.selectedId = action.payload;
@@ -446,6 +499,7 @@ export const adminSlice = createSlice({
 
 export const {
     clearActionError,
+    resetForConference,
     updateParticipantFromSSE,
     resetFilters,
     selectParticipant,

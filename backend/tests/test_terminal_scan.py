@@ -8,6 +8,7 @@ from tests.conftest import Devices
 from tests.registration_helpers import (
     ALREADY_SUFFIX,
     NOT_FOUND,
+    NOT_PAIRED,
     events,
     make_conference,
     make_participant,
@@ -72,16 +73,33 @@ async def test_other_conference_code_is_not_found(
     assert (await scan(db_client, token, LINK.format("NEW-1")))["result"] == "found"
 
 
-async def test_no_active_conference_is_not_found(
+async def test_unpaired_terminal_is_not_paired(
     db_client: httpx.AsyncClient, db: AsyncSession, devices: Devices
 ) -> None:
+    """Терминал без конференции (не подтвердили в панели) — свой понятный текст."""
     old = await make_conference(db, active=False)
     await make_participant(db, old, "OLD-1")
     _, token = await devices.terminal()
 
     data = await scan(db_client, token, "OLD-1")
 
-    assert data == {"result": "not_found", "message": NOT_FOUND}
+    assert data == {"result": "not_found", "message": NOT_PAIRED}
+
+
+async def test_scan_uses_terminal_conference_not_active(
+    db_client: httpx.AsyncClient, db: AsyncSession, devices: Devices
+) -> None:
+    """Терминал, привязанный к неактивной конференции, ищет только в ней."""
+    own = await make_conference(db, active=False, title="Своя")
+    active = await make_conference(db, active=True, title="Активная")
+    own_participant = await make_participant(db, own, "OWN-1")
+    await make_participant(db, active, "ACT-1")
+    _, token = await devices.terminal(conference=own)
+
+    found = await scan(db_client, token, "OWN-1")
+    assert found["result"] == "found"
+    assert found["participant"]["id"] == own_participant.id
+    assert (await scan(db_client, token, "ACT-1"))["result"] == "not_found"
 
 
 async def test_not_found_is_logged_and_nothing_changes(

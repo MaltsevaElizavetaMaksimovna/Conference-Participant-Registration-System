@@ -1,11 +1,23 @@
 import {adminApi} from "~/api/adminApi";
-import type {ActiveConferenceOut, ConferenceIn, ConferenceOut, PageConferenceOut} from "~/models/api";
+import type {
+    ActiveConferenceOut,
+    ConferenceIn,
+    ConferenceOut,
+    ConferencePairingCodeOut,
+    ConferenceShort,
+    PageConferenceOut,
+} from "~/models/api";
 import type {AxiosResponse} from "axios";
 
 
 export default class ConferenceService {
     static async getActive(): Promise<AxiosResponse<ActiveConferenceOut | null>> {
         return adminApi.get<ActiveConferenceOut | null>('/conferences/active');
+    }
+
+    /** Все конференции для выбора рабочей в шапке панели (любой сотрудник). */
+    static async staffList(signal?: AbortSignal): Promise<AxiosResponse<ConferenceShort[]>> {
+        return adminApi.get<ConferenceShort[]>('/conferences', {signal});
     }
 
     static async list(limit = 50, offset = 0, signal?: AbortSignal): Promise<AxiosResponse<PageConferenceOut>> {
@@ -28,5 +40,10 @@ export default class ConferenceService {
 
     static async activate(id: number): Promise<AxiosResponse<ConferenceOut>> {
         return adminApi.post<ConferenceOut>(`/admin/conferences/${id}/activate`);
+    }
+
+    /** Новый код подключения терминалов; предыдущий сразу перестаёт работать. */
+    static async issuePairingCode(id: number): Promise<AxiosResponse<ConferencePairingCodeOut>> {
+        return adminApi.post<ConferencePairingCodeOut>(`/admin/conferences/${id}/pairing-code`);
     }
 }

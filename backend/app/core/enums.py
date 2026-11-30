@@ -77,3 +77,13 @@ class ImportStatus(StrEnum):
     RUNNING = "running"
     DONE = "done"
     FAILED = "failed"
+
+
+class TerminalPairingStatus(StrEnum):
+    """Заявка терминала на подключение (подтверждение администратором)."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    CLAIMED = "claimed"
+    EXPIRED = "expired"

@@ -391,12 +391,12 @@ async def test_foreign_code_permissions(
 # ------------------------------------------------------------------ Критерий 7
 
 
-async def test_foreign_code_inactive_conference_or_not_found(
+async def test_foreign_code_of_second_conference_or_not_found(
     db: AsyncSession,
     devices: Devices,
     login_as: LoginAs,
 ) -> None:
-    """Участник неактивной конференции или несуществующий: 404 participant_not_found."""
+    """Вторая конференция обслуживается так же; несуществующий участник — 404."""
     conf_inactive = await make_conference(db, active=False, title="Неактивная")
     staff_client, _ = await _make_staff_with_printer(login_as, devices)
 
@@ -408,10 +408,10 @@ async def test_foreign_code_inactive_conference_or_not_found(
         status="registered",
     )
 
-    # Участник неактивной конференции
+    # Участник второй (неактивной) конференции — штатная ситуация
     r_inactive = await staff_client.post(f"/api/participants/{p_inactive.id}/foreign-code")
-    assert r_inactive.status_code == 404, r_inactive.text
-    assert r_inactive.json()["code"] == "participant_not_found"
+    assert r_inactive.status_code == 200, r_inactive.text
+    assert r_inactive.json()["print_job_id"]
 
     # Несуществующий id
     r_missing = await staff_client.post("/api/participants/999999/foreign-code")

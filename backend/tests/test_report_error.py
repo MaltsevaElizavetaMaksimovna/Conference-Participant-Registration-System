@@ -111,12 +111,13 @@ async def test_report_error_requires_valid_scan_id(
     assert p.error_reported_at is None
 
 
-async def test_report_error_for_participant_of_inactive_conference(
+async def test_report_error_for_participant_of_other_conference(
     db_client: httpx.AsyncClient, db: AsyncSession, devices: Devices, app: FastAPI
 ) -> None:
-    old = await make_conference(db, active=False)
-    p = await make_participant(db, old, "OLD")
-    terminal, token = await devices.terminal()
+    own = await make_conference(db, title="Своя")
+    other = await make_conference(db, active=False, title="Чужая")
+    p = await make_participant(db, other, "OLD")
+    terminal, token = await devices.terminal(conference=own)
     scan_id = issue_scan_id(app.state.settings.secret_key, terminal.id, p.id)
 
     r = await report_error(db_client, token, p.id, scan_id)

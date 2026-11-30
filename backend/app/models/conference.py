@@ -1,6 +1,6 @@
 """Конференция, описание доп. полей, шаблоны наклеек."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
@@ -17,21 +17,28 @@ class Conference(Base):
     __tablename__ = "conference"
     __table_args__ = (
         in_check("badge_type", BadgeType, "badge_type"),
-        # Активной может быть только одна конференция
+        # Активной может быть только одна конференция (legacy; панель на это не опирается)
         Index(
             "uq_conference_single_active",
             text("(true)"),
             unique=True,
             postgresql_where=text("is_active"),
         ),
+        # Код подключения терминалов: в БД только хеш, показывается один раз
+        Index("uq_conference_pairing_code_hash", "pairing_code_hash", unique=True),
     )
 
     id: Mapped[int] = pk()
     title: Mapped[str]
     date_from: Mapped[date]
     date_to: Mapped[date]
+    time_from: Mapped[time | None]
+    time_to: Mapped[time | None]
+    venue: Mapped[str | None]
     badge_type: Mapped[str]
     is_active: Mapped[bool] = mapped_column(server_default=FALSE)
+    pairing_code_hash: Mapped[str | None]
+    pairing_code_created_at: Mapped[datetime | None]
     # Регулярка для извлечения ID из ссылки приглашения; NULL — глобальное значение (В-04)
     invite_id_regex: Mapped[str | None]
     # Циклические FK conference <-> label_template: в миграции создаются отдельным ALTER

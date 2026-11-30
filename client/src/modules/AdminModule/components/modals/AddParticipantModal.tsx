@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAppDispatch } from '~/hooks/redux';
-import { createParticipant, checkDuplicates } from '~/store/reducers/AdminSlice';
+import { createParticipant, checkDuplicates, fetchParticipants } from '~/store/reducers/AdminSlice';
 import type { ParticipantShort } from '~/models/api';
 
 interface Props {
@@ -15,6 +15,7 @@ export const AddParticipantModal = ({ onClose }: Props) => {
         middle_name: '',
         position: '',
         organization: '',
+        register: false,
         with_sticker: true,
     });
 
@@ -52,7 +53,11 @@ export const AddParticipantModal = ({ onClose }: Props) => {
 
     const saveParticipant = async () => {
         try {
-            await dispatch(createParticipant(formData)).unwrap();
+            await dispatch(createParticipant({
+                ...formData,
+                with_sticker: formData.register && formData.with_sticker,
+            })).unwrap();
+            void dispatch(fetchParticipants());
             onClose();
         } catch (err: any) {
             setError(err.message || 'Ошибка при добавлении');
@@ -132,9 +137,25 @@ export const AddParticipantModal = ({ onClose }: Props) => {
                     <input className="modal_input" placeholder="Организация" value={formData.organization} onChange={e => setFormData({...formData, organization: e.target.value})} />
 
                     <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px', cursor: 'pointer' }}>
-                        <input type="checkbox" checked={formData.with_sticker} onChange={e => setFormData({...formData, with_sticker: e.target.checked})} />
-                        Печатать наклейку сразу
+                        <input type="checkbox" checked={formData.register}
+                               onChange={e => setFormData({...formData, register: e.target.checked})} />
+                        Сразу зарегистрировать на стойке
                     </label>
+
+                    {formData.register && (
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                            <input type="checkbox" checked={formData.with_sticker}
+                                   onChange={e => setFormData({...formData, with_sticker: e.target.checked})} />
+                            Напечатать наклейку
+                        </label>
+                    )}
+
+                    {!formData.register && (
+                        <p style={{fontSize: '13px', color: 'var(--tpu-gray-text)', margin: 0}}>
+                            Участник попадёт в список выбранной конференции без регистрации —
+                            зарегистрировать его можно на стойке или на терминале.
+                        </p>
+                    )}
 
                     {error && <div style={{ color: 'var(--danger)', fontSize: '14px' }}>{error}</div>}
 

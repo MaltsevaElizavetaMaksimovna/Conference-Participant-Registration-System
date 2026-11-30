@@ -20,8 +20,8 @@ router = APIRouter(prefix="/admin/events", tags=["admin: events"])
     operation_id="events_list",
     summary="Журнал событий",
     description=(
-        "Разрешение: `participants.view`. События активной конференции (сканы, регистрации, "
-        "печать, правки), новые сверху; без активной конференции список пуст. "
+        "Разрешение: `participants.view`. События выбранной конференции (`conference_id`): "
+        "сканы, регистрации, печать, правки; новые сверху. "
         "Фильтры `type`, `participant_id`, `terminal_id` сочетаются через И."
     ),
     response_model=Page[EventOut],
@@ -29,6 +29,7 @@ router = APIRouter(prefix="/admin/events", tags=["admin: events"])
     responses=err(401, 403, 422),
 )
 async def events_list(
+    conference_id: Annotated[int, Query(description="Конференция", examples=[3])],
     type: Annotated[EventType | None, Query(description="Тип события")] = None,
     participant_id: Annotated[int | None, Query(description="Только события участника")] = None,
     terminal_id: Annotated[int | None, Query(description="Только события терминала")] = None,
@@ -38,6 +39,7 @@ async def events_list(
 ) -> Page[EventOut]:
     items, total = await service.list_events(
         session,
+        conference_id,
         type=type,
         participant_id=participant_id,
         terminal_id=terminal_id,

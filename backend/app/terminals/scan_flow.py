@@ -17,6 +17,7 @@ from app.models.conference import Conference
 from app.models.participant import EventLog, Participant
 from app.registration import messages
 from app.registration.rescan import record_rescan
+from app.terminals.conference import terminal_conference_id
 from app.terminals.deps import CurrentTerminal
 from app.terminals.scan_code import extract_invite_id, is_badge_link, normalize_scan
 from app.terminals.scan_id import issue_scan_id
@@ -39,9 +40,10 @@ _SCAN_COLUMNS = (
 async def scan(
     session: AsyncSession, terminal: CurrentTerminal, raw: str, settings: Settings
 ) -> ScanFound | ScanNotFound | ScanAlreadyRegistered:
+    conference_id = await terminal_conference_id(session, terminal)
     conference = (
         await session.execute(
-            select(Conference.id, Conference.invite_id_regex).where(Conference.is_active)
+            select(Conference.id, Conference.invite_id_regex).where(Conference.id == conference_id)
         )
     ).first()
     normalized = normalize_scan(raw)
@@ -66,7 +68,8 @@ async def scan(
             )
         )
         await session.commit()
-        return ScanNotFound(result="not_found", message=messages.NOT_FOUND)
+        message = messages.NOT_FOUND if conference is not None else messages.NOT_PAIRED
+        return ScanNotFound(result="not_found", message=message)
 
     assert conference is not None
     if row.status != ParticipantStatus.NOT_REGISTERED:

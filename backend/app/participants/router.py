@@ -35,8 +35,8 @@ router = APIRouter(prefix="/participants", tags=["participants"])
     operation_id="participants_list",
     summary="Список и поиск участников",
     description=(
-        "Разрешение: `participants.view`. Участники активной конференции; без активной "
-        "конференции список пуст. Поиск `q` — по ФИО, начиная с 2 символов (RG-02): регистр "
+        "Разрешение: `participants.view`. Участники выбранной конференции (`conference_id`). "
+        "Поиск `q` — по ФИО, начиная с 2 символов (RG-02): регистр "
         "и ё/е не различаются, каждое слово ищется как часть слова, слова в любом порядке "
         "объединяются по И; более короткий `q` игнорируется. `filter=flagged` — участники "
         "с пометками. Сортировка `sort`: `name` (по умолчанию, по ФИО), `registered_at` "
@@ -49,6 +49,7 @@ router = APIRouter(prefix="/participants", tags=["participants"])
 )
 async def participants_list(
     request: Request,
+    conference_id: Annotated[int, Query(description="Конференция", examples=[3])],
     q: Annotated[str | None, Query(description="Поиск по ФИО", examples=["иван"])] = None,
     filter: Annotated[ParticipantFilter, Query(description="Фильтр списка")] = "all",
     sort: Annotated[ParticipantSort, Query(description="Порядок списка")] = "name",
@@ -58,6 +59,7 @@ async def participants_list(
 ) -> Page[ParticipantShort]:
     items, total = await search.list_participants(
         session,
+        conference_id,
         q=q,
         filter=filter,
         sort=sort,
@@ -73,16 +75,19 @@ async def participants_list(
     operation_id="participants_stats",
     summary="Счётчик «зарегистрировано / всего»",
     description=(
-        "Разрешение: `participants.view`. Участники активной конференции (RG-04); `registered` — "
-        "все, кроме `not_registered`, и совпадает с `total` списка при `filter=registered`. "
-        "Без активной конференции — 0 из 0. Живое обновление — `GET /api/events/stream`."
+        "Разрешение: `participants.view`. Участники выбранной конференции (RG-04); "
+        "`registered` — все, кроме `not_registered`, и совпадает с `total` списка при "
+        "`filter=registered`. Живое обновление — `GET /api/events/stream`."
     ),
     response_model=ParticipantStats,
     dependencies=staff("participants.view"),
     responses=err(401, 403),
 )
-async def participants_stats(session: AsyncSession = Depends(get_session)) -> ParticipantStats:
-    return await search.participant_stats(session)
+async def participants_stats(
+    conference_id: Annotated[int, Query(description="Конференция", examples=[3])],
+    session: AsyncSession = Depends(get_session),
+) -> ParticipantStats:
+    return await search.participant_stats(session, conference_id)
 
 
 @router.post(
@@ -90,7 +95,7 @@ async def participants_stats(session: AsyncSession = Depends(get_session)) -> Pa
     operation_id="participants_check_duplicates",
     summary="Поиск дубликатов перед добавлением",
     description=(
-        "Разрешение: `participants.add`. Участники активной конференции с похожими фамилией и "
+        "Разрешение: `participants.add`. Участники указанной конференции с похожими фамилией и "
         "именем (RG-07): регистр и ё/е не различаются, опечатки и перестановка фамилии с именем "
         "находятся, отчество не учитывается. Самые похожие первыми, не больше 10. Пустой список — "
         "дублей нет, можно добавлять."
@@ -105,6 +110,7 @@ async def participants_check_duplicates(
     settings = request.app.state.settings
     items = await duplicates.find_duplicates(
         session,
+        body.conference_id,
         body.last_name,
         body.first_name,
         threshold=settings.duplicate_similarity,
@@ -118,16 +124,17 @@ async def participants_check_duplicates(
     operation_id="participants_create",
     summary="Добавить участника и зарегистрировать",
     description=(
-        "Разрешение: `participants.add` (+ `stickers.print` при `with_sticker`). Участник "
-        "активной конференции получает пометку «Добавлен вручную» и сразу регистрируется на "
-        "стойке; наклейка печатается на принтер панели сотрудника по шаблону «Данные изменены» "
-        "(RG-07, ER-02). Принтер в панели не выбран — регистрация проходит, пометка «Наклейка не "
-        "напечатана», `print_job_id = null`."
+        "Разрешение: `participants.add`. Участник добавляется в указанную конференцию с "
+        "пометкой «Добавлен вручную». По умолчанию статус `not_registered` и печати нет; "
+        "`register=true` сразу регистрирует на стойке (нужно `registration.desk`, при "
+        "`with_sticker` — ещё и `stickers.print`) и печатает наклейку на принтер панели "
+        "сотрудника по шаблону «Данные изменены» (RG-07, ER-02). Если принтер в панели не "
+        "выбран — регистрация проходит, пометка «Наклейка не напечатана», `print_job_id = null`."
     ),
     status_code=201,
     response_model=ParticipantCreatedOut,
     dependencies=staff("participants.add", write=True),
-    responses=err(401, 403, (409, "`no_active_conference`: нет активной конференции"), 422),
+    responses=err(401, 403, (404, "`conference_not_found`"), 422),
 )
 async def participants_create(
     body: ParticipantCreateIn,
@@ -135,9 +142,9 @@ async def participants_create(
     current: CurrentStaff = Depends(get_current_staff),
     session: AsyncSession = Depends(get_session),
 ) -> ParticipantCreatedOut:
-    result = await adding.add_participant(session, body, current)
-    card = await cards.get_card(session, result.participant_id, current, request.app.state.settings)
-    return ParticipantCreatedOut(participant=card, print_job_id=result.print_job_id)
+    participant_id, print_job_id = await adding.add_participant(session, body, current)
+    card = await cards.get_card(session, participant_id, current, request.app.state.settings)
+    return ParticipantCreatedOut(participant=card, print_job_id=print_job_id)
 
 
 @router.get(
@@ -186,7 +193,7 @@ async def participants_get(
 async def participants_photo(
     participant_id: int, request: Request, session: AsyncSession = Depends(get_session)
 ) -> Response:
-    p, _ = await cards.find_active(session, participant_id)
+    p, _ = await cards.find_participant(session, participant_id)
     path = resolve_photo(request.app.state.settings.photo_dir, p.photo_path)
     if path is None:
         raise AppError("photo_not_found", "Фото не найдено", 404)

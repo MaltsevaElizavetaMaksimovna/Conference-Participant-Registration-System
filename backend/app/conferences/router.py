@@ -6,7 +6,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.common import Limit, Offset, Page, err
 from app.api.deps import staff
 from app.conferences import service
-from app.conferences.schemas import ActiveConferenceOut, ConferenceIn, ConferenceOut
+from app.conferences.schemas import (
+    ActiveConferenceOut,
+    ConferenceIn,
+    ConferenceOut,
+    ConferencePairingCodeOut,
+    ConferenceShort,
+)
 from app.core.db import get_session
 
 router = APIRouter(prefix="/admin/conferences", tags=["admin: conferences"])
@@ -90,7 +96,8 @@ async def conferences_update(
     summary="Сделать конференцию активной",
     description=(
         "Разрешение: `conferences.manage`. Атомарно: предыдущая активная становится неактивной. "
-        "Терминалы и панель работают с активной конференцией; данные прошлых сохраняются."
+        "Legacy-флаг: панель работает с выбранной конференцией, терминалы — со своей привязкой. "
+        "Данные прошлых конференций сохраняются."
     ),
     response_model=ConferenceOut,
     dependencies=staff("conferences.manage", write=True),
@@ -100,6 +107,43 @@ async def conferences_activate(
     conference_id: int, session: AsyncSession = Depends(get_session)
 ) -> ConferenceOut:
     return await service.activate_conference(session, conference_id)
+
+
+@router.post(
+    "/{conference_id}/pairing-code",
+    operation_id="conferences_pairing_code",
+    summary="Выдать код подключения терминалов",
+    description=(
+        "Разрешение: `conferences.manage`. Код показывается **один раз**; предыдущий "
+        "перестаёт работать. По коду терминал создаёт заявку, которую подтверждает "
+        "администратор в разделе «Терминалы»."
+    ),
+    response_model=ConferencePairingCodeOut,
+    dependencies=staff("conferences.manage", write=True),
+    responses=err(401, 403, _NOT_FOUND),
+)
+async def conferences_pairing_code(
+    conference_id: int, session: AsyncSession = Depends(get_session)
+) -> ConferencePairingCodeOut:
+    return await service.issue_pairing_code(session, conference_id)
+
+
+@active_router.get(
+    "",
+    operation_id="conferences_staff_list",
+    summary="Конференции для выбора в панели",
+    description=(
+        "Любой вошедший сотрудник. Все конференции, новые сверху; для выбора рабочей "
+        "конференции в шапке панели. Без шаблонов и служебных полей."
+    ),
+    response_model=list[ConferenceShort],
+    dependencies=staff(),
+    responses=err(401),
+)
+async def conferences_staff_list(
+    session: AsyncSession = Depends(get_session),
+) -> list[ConferenceShort]:
+    return await service.list_for_staff(session)
 
 
 @active_router.get(

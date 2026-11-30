@@ -62,6 +62,7 @@ _DEFAULT_ERRORS: dict[int, str] = {
     403: "`forbidden`: не хватает разрешения",
     404: "`not_found`: объект не найден",
     409: "`conflict`: конфликт состояния",
+    410: "`gone`: срок действия истёк",
     422: "`validation_error`: `details.fields = {поле: сообщение}`",
     423: "`terminal_disabled`: терминал отключён администратором",
     429: "`too_many_requests`: слишком частые запросы",

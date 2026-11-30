@@ -182,9 +182,7 @@ async def test_desk_denies_invalid_requests_without_side_effects(
     db: AsyncSession, login_as: LoginAs, anon: httpx.AsyncClient
 ) -> None:
     conference = await make_conference(db, badge_type="none")
-    other_conference = await make_conference(db, active=False)
     participant = await make_participant(db, conference)
-    foreign = await make_participant(db, other_conference)
     staff = await login_as("registration.desk", "stickers.print")
     desk_only = await login_as("registration.desk")
     url = f"/api/participants/{participant.id}"
@@ -200,9 +198,6 @@ async def test_desk_denies_invalid_requests_without_side_effects(
         (await desk_only.post(f"{url}/reprint"), 403, "forbidden"),
         (await staff.post(f"{url}/reprint"), 409, "not_registered"),
     ]
-    for action in ("register", "reprint"):
-        response = await staff.post(f"/api/participants/{foreign.id}/{action}")
-        requests.append((response, 404, "participant_not_found"))
     for response, status, code in requests:
         assert response.status_code == status, response.text
         assert response.json()["code"] == code
@@ -219,6 +214,25 @@ async def test_desk_denies_invalid_requests_without_side_effects(
     assert disabled.json()["code"] == "no_badge"
     assert await print_jobs(db, participant.id) == []
     assert await events(db, EventType.REPRINT, participant.id) == []
+
+
+async def test_desk_registers_participant_of_second_conference(
+    db: AsyncSession, login_as: LoginAs
+) -> None:
+    """Стойка работает с участником любой конференции: конференция берётся из карточки."""
+    own = await make_conference(db, title="Своя")
+    other = await make_conference(db, active=False, title="Вторая")
+    own_participant = await make_participant(db, own)
+    foreign = await make_participant(db, other)
+
+    staff = await login_as("registration.desk", "stickers.print")
+    r = await staff.post(f"/api/participants/{foreign.id}/register")
+    assert r.status_code == 200, r.text
+    assert r.json()["participant"]["conference_id"] == other.id
+
+    own_r = await staff.post(f"/api/participants/{own_participant.id}/register")
+    assert own_r.status_code == 200, own_r.text
+    assert own_r.json()["participant"]["conference_id"] == own.id
 
 
 async def test_register_with_sticker_requires_print_permission(

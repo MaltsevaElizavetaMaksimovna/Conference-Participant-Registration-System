@@ -1,5 +1,7 @@
 """Схемы принтеров и агента печати (AD-02, TR-04, TR-08)."""
 
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.common import PrinterOut, PrinterStatus
@@ -37,6 +39,13 @@ class PrinterTokenOut(BaseModel):
         description="Токен агента для `Authorization: Agent <token>`. Показывается один раз!",
         examples=["agt_Zk3x9QnS7Vb2LmT4Zk3x9QnS7Vb2LmT4"],
     )
+
+
+class PrinterPairingCodeOut(BaseModel):
+    code: str = Field(
+        description="Код для агента печати. Показывается один раз", examples=["K7F2-QMX9"]
+    )
+    expires_at: datetime
 
 
 class AgentJobCopy(BaseModel):

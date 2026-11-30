@@ -1,9 +1,8 @@
-"""Конференции (AD-01): CRUD, привязка шаблонов, атомарная активация.
+"""Конференции (AD-01): CRUD, привязка шаблонов, активация, код подключения терминалов.
 
 Одновременно активна одна конференция (частичный уникальный индекс `uq_conference_single_active`);
-данные прошлых конференций не удаляются: DELETE в API нет.
-Шаблоны из прошлой конференции копируются отдельным действием
-(`app.templates.service.copy_template`).
+это legacy-флаг: панель работает с выбранной конференцией, а терминалы привязываются к своей
+при подключении. Данные прошлых конференций не удаляются: DELETE в API нет.
 """
 
 from typing import Any
@@ -11,9 +10,16 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.conferences.schemas import ActiveConferenceOut, ConferenceIn, ConferenceOut
+from app.conferences.schemas import (
+    ActiveConferenceOut,
+    ConferenceIn,
+    ConferenceOut,
+    ConferencePairingCodeOut,
+    ConferenceShort,
+)
 from app.core.enums import TemplateKind
 from app.core.errors import AppError
+from app.core.pairing import generate_pairing_code, hash_pairing_code
 from app.models.base import utcnow
 from app.models.conference import Conference, LabelTemplate
 from app.models.participant import Participant
@@ -40,6 +46,9 @@ def _out(conf: Conference, participants_total: int) -> ConferenceOut:
         title=conf.title,
         date_from=conf.date_from,
         date_to=conf.date_to,
+        time_from=conf.time_from,
+        time_to=conf.time_to,
+        venue=conf.venue,
         badge_type=conf.badge_type,  # type: ignore[arg-type]
         front_template_id=conf.front_template_id,
         back_template_id=conf.back_template_id,
@@ -48,6 +57,7 @@ def _out(conf: Conference, participants_total: int) -> ConferenceOut:
         invite_id_regex=conf.invite_id_regex,
         is_active=conf.is_active,
         participants_total=participants_total,
+        pairing_code_set=conf.pairing_code_hash is not None,
         created_at=conf.created_at,
     )
 
@@ -81,6 +91,33 @@ async def list_conferences(
         )
         counts = {cid: n for cid, n in rows}
     return [_out(c, counts.get(c.id, 0)) for c in confs], total
+
+
+async def list_for_staff(session: AsyncSession) -> list[ConferenceShort]:
+    """Все конференции для выбора в панели: сначала ближайшие по дате начала."""
+    confs = list(await session.scalars(select(Conference).order_by(Conference.date_from.desc())))
+    counts: dict[int, int] = {}
+    if confs:
+        rows = await session.execute(
+            select(Participant.conference_id, func.count())
+            .where(Participant.conference_id.in_([c.id for c in confs]))
+            .group_by(Participant.conference_id)
+        )
+        counts = {cid: n for cid, n in rows}
+    return [
+        ConferenceShort(
+            id=c.id,
+            title=c.title,
+            date_from=c.date_from,
+            date_to=c.date_to,
+            time_from=c.time_from,
+            time_to=c.time_to,
+            venue=c.venue,
+            is_active=c.is_active,
+            participants_total=counts.get(c.id, 0),
+        )
+        for c in confs
+    ]
 
 
 async def _check_templates(
@@ -145,7 +182,7 @@ async def get_conference(session: AsyncSession, conference_id: int) -> Conferenc
 
 
 async def get_active(session: AsyncSession) -> ActiveConferenceOut | None:
-    """Активная конференция или None, если ни одна не активирована."""
+    """Активная конференция или None (legacy; терминалы используют свою привязку)."""
     conf = await session.scalar(select(Conference).where(Conference.is_active.is_(True)))
     if conf is None:
         return None
@@ -154,6 +191,9 @@ async def get_active(session: AsyncSession) -> ActiveConferenceOut | None:
         title=conf.title,
         date_from=conf.date_from,
         date_to=conf.date_to,
+        time_from=conf.time_from,
+        time_to=conf.time_to,
+        venue=conf.venue,
         badge_type=conf.badge_type,  # type: ignore[arg-type]
     )
 
@@ -188,3 +228,26 @@ async def activate_conference(session: AsyncSession, conference_id: int) -> Conf
         conf.updated_at = utcnow()
     await session.commit()
     return _out(conf, await _participants_total(session, conference_id))
+
+
+async def issue_pairing_code(session: AsyncSession, conference_id: int) -> ConferencePairingCodeOut:
+    """Новый код подключения терминалов. Старый код сразу перестаёт работать."""
+    conf = await _get(session, conference_id)
+    code = generate_pairing_code()
+    conf.pairing_code_hash = hash_pairing_code(code)
+    conf.pairing_code_created_at = utcnow()
+    await session.commit()
+    return ConferencePairingCodeOut(
+        code=f"{code[:4]}-{code[4:]}", created_at=conf.pairing_code_created_at
+    )
+
+
+async def find_by_pairing_code(session: AsyncSession, code: str) -> Conference | None:
+    from app.core.pairing import normalize_pairing_code
+
+    normalized = normalize_pairing_code(code)
+    if len(normalized) != 8:
+        return None
+    return await session.scalar(
+        select(Conference).where(Conference.pairing_code_hash == hash_pairing_code(normalized))
+    )

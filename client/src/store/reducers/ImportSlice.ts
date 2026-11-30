@@ -1,8 +1,8 @@
-import {createAsyncThunk, createSlice} from '@reduxjs/toolkit';
+import {createAsyncThunk, createSlice, type PayloadAction} from '@reduxjs/toolkit';
 import {ImportService} from '~/services/ImportService';
 import {parseError} from '~/utils/ParseError';
 import type {Errors} from '~/models/Errors';
-import type {ImportAcceptedOut, ImportReportOut} from '~/models/api';
+import type {ImportAcceptedOut, ImportBatchShort, ImportReportOut} from '~/models/api';
 
 interface ImportState {
     uploadStatus: 'idle' | 'loading' | 'success' | 'error';
@@ -11,6 +11,12 @@ interface ImportState {
     report: ImportReportOut | null;
     reportError: Errors | null;
     batch: {conferenceId: number; batchId: number} | null;
+
+    /** История загрузок выбранной конференции, новые сверху. */
+    history: ImportBatchShort[];
+    historyTotal: number;
+    historyStatus: 'idle' | 'loading' | 'success' | 'error';
+    historyError: Errors | null;
 }
 
 const initialState: ImportState = {
@@ -20,6 +26,11 @@ const initialState: ImportState = {
     report: null,
     reportError: null,
     batch: null,
+
+    history: [],
+    historyTotal: 0,
+    historyStatus: 'idle',
+    historyError: null,
 };
 
 
@@ -28,9 +39,10 @@ export const uploadImportFile = createAsyncThunk<
     { conferenceId: number; file: File },
     { rejectValue: Errors }
 >('import/upload',
-    async ({conferenceId, file}, {rejectWithValue}) => {
+    async ({conferenceId, file}, {rejectWithValue, dispatch}) => {
         try {
             const response = await ImportService.uploadFile(conferenceId, file);
+            void dispatch(fetchImportHistory({conferenceId}));
             return response.data;
         } catch (e) {
             return rejectWithValue(parseError(e));
@@ -53,11 +65,33 @@ export const fetchImportReport = createAsyncThunk<
     }
 );
 
+export const fetchImportHistory = createAsyncThunk<
+    {items: ImportBatchShort[]; total: number},
+    { conferenceId: number; limit?: number; offset?: number },
+    { rejectValue: Errors }
+>('import/fetchHistory',
+    async ({conferenceId, limit = 20, offset = 0}, {rejectWithValue}) => {
+        try {
+            const response = await ImportService.listBatches(conferenceId, limit, offset);
+            return {items: response.data.items, total: response.data.total};
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+);
+
 export const importSlice = createSlice({
     name: 'import',
     initialState,
     reducers: {
         resetImport: () => initialState,
+        /** Открыть отчёт из истории; сам отчёт подгружается fetchImportReport. */
+        openBatch(state, action: PayloadAction<{conferenceId: number; batchId: number}>) {
+            state.batch = action.payload;
+            state.report = null;
+            state.reportError = null;
+            state.reportStatus = 'loading';
+        },
     },
     extraReducers: (builder) => {
         builder.addCase(uploadImportFile.pending, (state) => {
@@ -90,8 +124,23 @@ export const importSlice = createSlice({
             state.reportError = action.payload ?? null;
             state.reportStatus = 'error';
         });
+
+        builder.addCase(fetchImportHistory.pending, (state) => {
+            state.historyStatus = 'loading';
+            state.historyError = null;
+        });
+        builder.addCase(fetchImportHistory.fulfilled, (state, action) => {
+            state.historyStatus = 'success';
+            state.history = action.payload.items;
+            state.historyTotal = action.payload.total;
+        });
+        builder.addCase(fetchImportHistory.rejected, (state, action) => {
+            if (action.meta.aborted) return;
+            state.historyStatus = 'error';
+            state.historyError = action.payload ?? null;
+        });
     },
 });
 
-export const {resetImport} = importSlice.actions;
+export const {resetImport, openBatch} = importSlice.actions;
 export const importReducer = importSlice.reducer;

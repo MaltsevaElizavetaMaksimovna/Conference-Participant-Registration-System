@@ -182,7 +182,10 @@ async def test_senior_registrar_gets_import_but_not_template_settings(
     assert r.json()["code"] == "forbidden"
     r = await c.get("/api/admin/conferences/1/templates")
     assert r.status_code == 403
-    assert (await c.get("/api/participants/stats")).status_code == 200  # права регистратора есть
+    params = {"conference_id": 1}
+    assert (
+        await c.get("/api/participants/stats", params=params)
+    ).status_code == 200  # права регистратора есть
 
 
 async def test_removing_permission_from_registrar_takes_effect_on_next_login(
@@ -192,7 +195,7 @@ async def test_removing_permission_from_registrar_takes_effect_on_next_login(
     admin = await login_as("users.manage")
     role = await create_role(db, "Регистратор", *REGISTRAR)
     reg = await login_as(role=role)
-    dup = {"last_name": "Иванов", "first_name": "Пётр"}
+    dup = {"conference_id": 1, "last_name": "Иванов", "first_name": "Пётр"}
     assert (await reg.post("/api/participants/check-duplicates", json=dup)).status_code == 200
 
     new_perms = [p for p in REGISTRAR if p != "participants.add"]
@@ -213,7 +216,10 @@ async def test_removing_permission_from_registrar_takes_effect_on_next_login(
     r = await reg.post("/api/participants/check-duplicates", json=dup)
     assert r.status_code == 403
     assert r.json()["code"] == "forbidden"
-    assert (await reg.get("/api/participants/stats")).status_code == 200  # остальное на месте
+    params = {"conference_id": 1}
+    assert (
+        await reg.get("/api/participants/stats", params=params)
+    ).status_code == 200  # остальное на месте
 
 
 async def test_adding_permission_also_waits_for_next_login(

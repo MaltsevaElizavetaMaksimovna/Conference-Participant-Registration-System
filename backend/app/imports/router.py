@@ -4,6 +4,7 @@
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import STUB_TAG, Limit, Offset, Page, err
@@ -22,6 +23,7 @@ from app.imports.schemas import (
     ImportReportOut,
 )
 from app.imports.template import build_template
+from app.models.conference import Conference, ExtraFieldDef
 
 router = APIRouter(prefix="/admin", tags=["admin: imports"])
 
@@ -157,6 +159,44 @@ async def imports_report(
 async def imports_template() -> Response:
     return Response(
         content=build_template(),
+        media_type=XLSX_CONTENT_TYPE,
+        headers={"Content-Disposition": 'attachment; filename="import-template.xlsx"'},
+    )
+
+
+@router.get(
+    "/conferences/{conference_id}/import-template.xlsx",
+    operation_id="imports_template_conference",
+    summary="Шаблон файла для импорта в конференцию",
+    description=(
+        "Разрешение: `imports.run`. Пустой .xlsx с заголовками и строкой-примером; в конец "
+        "добавлены дополнительные поля этой конференции, чтобы повторная загрузка не "
+        "создавала их заново. Удалите строку-пример перед загрузкой."
+    ),
+    response_class=Response,
+    responses={
+        200: {
+            "description": "Файл-шаблон .xlsx",
+            "content": {XLSX_CONTENT_TYPE: {"schema": {"type": "string", "format": "binary"}}},
+        },
+        **err(401, 403, (404, "`conference_not_found`: конференции нет")),
+    },
+    dependencies=staff("imports.run"),
+)
+async def imports_template_conference(
+    conference_id: int, session: AsyncSession = Depends(get_session)
+) -> Response:
+    if await session.get(Conference, conference_id) is None:
+        raise AppError("conference_not_found", "Конференция не найдена", 404)
+    labels = list(
+        await session.scalars(
+            select(ExtraFieldDef.label)
+            .where(ExtraFieldDef.conference_id == conference_id)
+            .order_by(ExtraFieldDef.sort_order, ExtraFieldDef.id)
+        )
+    )
+    return Response(
+        content=build_template(labels),
         media_type=XLSX_CONTENT_TYPE,
         headers={"Content-Disposition": 'attachment; filename="import-template.xlsx"'},
     )

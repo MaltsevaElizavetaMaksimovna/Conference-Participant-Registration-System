@@ -12,7 +12,7 @@ from app.auth.deps import CurrentStaff
 from app.core.enums import ChangeSource, EventType
 from app.eventlog.notify import notify_participant_updated
 from app.models.participant import ChangeLog, EventLog
-from app.participants.card import find_active
+from app.participants.card import find_participant
 from app.participants.service import NAME_FIELDS, compute_search_norm
 
 
@@ -23,7 +23,7 @@ async def update_participant(
     staff: CurrentStaff,
 ) -> list[str]:
     """Применить правки (уже проверенные схемой) и закоммитить. Возвращает изменённые поля."""
-    p, _ = await find_active(session, participant_id, for_update=True)
+    p, _ = await find_participant(session, participant_id, for_update=True)
     changed = [field for field, value in changes.items() if getattr(p, field) != value]
     if not changed:
         await session.rollback()

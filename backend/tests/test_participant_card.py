@@ -269,8 +269,8 @@ async def test_print_count_from_participant(login_as: LoginAs, db: AsyncSession)
     assert r.json()["print_count"] == 2
 
 
-# 10. 404 participant_not_found: несуществующий id и неактивная конференция
-async def test_participant_not_found_or_inactive_conference(
+# 10. 404 participant_not_found: несуществующий id; карточка неактивной конференции доступна
+async def test_participant_not_found_or_second_conference(
     login_as: LoginAs, db: AsyncSession
 ) -> None:
     c = await login_as("participants.view")
@@ -278,11 +278,13 @@ async def test_participant_not_found_or_inactive_conference(
     assert r.status_code == 404, r.text
     assert r.json()["code"] == "participant_not_found"
 
+    # Вторая (неактивная) конференция ведётся параллельно: её карточка открывается
     old_conf = await make_conference(db, active=False, title="Прошлая")
     p_old = await make_participant(db, old_conf, "OLD-1")
     r_old = await c.get(f"/api/participants/{p_old.id}")
-    assert r_old.status_code == 404, r_old.text
-    assert r_old.json()["code"] == "participant_not_found"
+    assert r_old.status_code == 200, r_old.text
+    assert r_old.json()["conference_id"] == old_conf.id
+    assert r_old.json()["conference_title"] == "Прошлая"
 
 
 # 11. Без права participants.view: 403 forbidden

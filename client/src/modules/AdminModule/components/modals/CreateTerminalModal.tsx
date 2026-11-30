@@ -13,9 +13,12 @@ interface Props {
 export const CreateTerminalModal = ({onClose, terminal}: Props) => {
     const dispatch = useAppDispatch();
     const printers = useAppSelector(state => state.settingsReducer.printers);
+    const conferences = useAppSelector(state => state.conferenceReducer.staffList);
+    const currentId = useAppSelector(state => state.conferenceReducer.currentId);
 
     const [formData, setFormData] = useState({
         name: terminal?.name ?? '',
+        conference_id: (terminal?.conference_id ?? currentId)?.toString() ?? '',
         printer_id: terminal?.printer_id?.toString() ?? '',
         enabled: terminal?.enabled ?? true,
     });
@@ -32,7 +35,11 @@ export const CreateTerminalModal = ({onClose, terminal}: Props) => {
 
         setSaving(true);
         setError(null);
-        const input = {...formData, printer_id: formData.printer_id ? Number(formData.printer_id) : null};
+        const input = {
+            ...formData,
+            conference_id: formData.conference_id ? Number(formData.conference_id) : null,
+            printer_id: formData.printer_id ? Number(formData.printer_id) : null,
+        };
         try {
             if (terminal) {
                 await AdminService.updateTerminal(terminal.id, input);
@@ -65,6 +72,26 @@ export const CreateTerminalModal = ({onClose, terminal}: Props) => {
                         onChange={e => setFormData({...formData, name: e.target.value})}
                         required
                     />
+
+                    <div>
+                        <label style={{
+                            fontSize: '12px',
+                            color: 'var(--tpu-gray-text)',
+                            marginBottom: '4px',
+                            display: 'block'
+                        }}>Конференция терминала</label>
+                        <select
+                            aria-label="Конференция терминала"
+                            className="modal_input"
+                            value={formData.conference_id}
+                            onChange={e => setFormData({...formData, conference_id: e.target.value})}
+                        >
+                            <option value="">-- Не привязан --</option>
+                            {conferences.map(conference => (
+                                <option key={conference.id} value={conference.id}>{conference.title}</option>
+                            ))}
+                        </select>
+                    </div>
 
                     <div>
                         <label style={{

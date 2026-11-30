@@ -123,7 +123,7 @@ async def test_registration_sends_participant_updated_then_stats(
 ) -> None:
     pid = await world.new_participant()
     await world.new_participant()
-    async with hub.subscribe() as queue:
+    async with hub.subscribe(world.conference_id) as queue:
         assert await hub.wait_listening(WAIT_S)
         await register_on_terminal(world, pid)
 
@@ -135,7 +135,7 @@ async def test_registration_sends_participant_updated_then_stats(
 
 async def test_edit_sends_event_with_data_changed(world: World, hub: EventHub) -> None:
     pid = await world.new_participant()
-    async with hub.subscribe() as queue:
+    async with hub.subscribe(world.conference_id) as queue:
         assert await hub.wait_listening(WAIT_S)
         async with world.sessionmaker() as s:
             changed = await update_participant(
@@ -156,7 +156,7 @@ async def test_garbage_and_unknown_participants_are_ignored(
     world: World, hub: EventHub, database_url: str
 ) -> None:
     pid = await world.new_participant()
-    async with hub.subscribe() as queue:
+    async with hub.subscribe(world.conference_id) as queue:
         assert await hub.wait_listening(WAIT_S)
         await notify_raw(
             database_url,
@@ -176,7 +176,10 @@ async def test_garbage_and_unknown_participants_are_ignored(
 
 async def test_every_subscriber_gets_events_and_unsubscribes(world: World, hub: EventHub) -> None:
     pid = await world.new_participant()
-    async with hub.subscribe() as first, hub.subscribe() as second:
+    async with (
+        hub.subscribe(world.conference_id) as first,
+        hub.subscribe(world.conference_id) as second,
+    ):
         assert hub.subscriber_count == 2
         assert await hub.wait_listening(WAIT_S)
         await register_on_terminal(world, pid)
@@ -188,7 +191,7 @@ async def test_slow_subscriber_drops_oldest(world: World, database_url: str) -> 
     small = EventHub(psycopg_conninfo(database_url), world.sessionmaker, queue_size=2)
     pids = [await world.new_participant() for _ in range(2)]
     try:
-        async with small.subscribe() as queue:
+        async with small.subscribe(world.conference_id) as queue:
             assert await small.wait_listening(WAIT_S)
             for pid in pids:
                 await register_on_terminal(world, pid)
@@ -206,7 +209,7 @@ async def test_hub_reconnects_after_connection_loss(
     world: World, hub: EventHub, database_url: str
 ) -> None:
     pid = await world.new_participant()
-    async with hub.subscribe() as queue:
+    async with hub.subscribe(world.conference_id) as queue:
         assert await hub.wait_listening(WAIT_S)
         async with await psycopg.AsyncConnection.connect(
             psycopg_conninfo(database_url), autocommit=True
@@ -233,7 +236,9 @@ async def test_stream_starts_with_stats_then_keepalive_and_events(
     world: World, hub: EventHub
 ) -> None:
     pid = await world.new_participant()
-    stream = event_stream(hub, world.sessionmaker, keepalive_s=0.2)
+    stream = event_stream(
+        hub, world.sessionmaker, keepalive_s=0.2, conference_id=world.conference_id
+    )
     try:
         assert parse(await anext(stream)) == ("stats", {"registered": 0, "total": 1})
         assert await anext(stream) == KEEPALIVE
@@ -258,6 +263,7 @@ class AsgiStream:
     """Запрос к ASGI-приложению с телом по кускам; `close()` — клиент оборвал соединение."""
 
     def __init__(self, app: FastAPI, path: str, cookie: str) -> None:
+        path, _, query = path.partition("?")
         self.start: dict[str, Any] = {}
         self.chunks: asyncio.Queue[bytes] = asyncio.Queue()
         self._disconnected = asyncio.Event()
@@ -269,7 +275,7 @@ class AsgiStream:
             "scheme": "http",
             "path": path,
             "raw_path": path.encode(),
-            "query_string": b"",
+            "query_string": query.encode(),
             "root_path": "",
             "headers": [(b"host", b"test"), (b"cookie", cookie.encode("ascii"))],
             "client": ("127.0.0.1", 50000),
@@ -322,7 +328,7 @@ async def test_endpoint_streams_events_until_client_disconnects(
     hub: EventHub = app.state.event_hub
     pid = await world.new_participant()
     cookie = f"{SESSION_COOKIE}={client.cookies[SESSION_COOKIE]}"
-    stream = AsgiStream(app, "/api/events/stream", cookie)
+    stream = AsgiStream(app, f"/api/events/stream?conference_id={world.conference_id}", cookie)
     try:
         assert await stream.next_event() == ("stats", {"registered": 0, "total": 1})
         headers = {k.decode(): v.decode() for k, v in stream.start["headers"]}

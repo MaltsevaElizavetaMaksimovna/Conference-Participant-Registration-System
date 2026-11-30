@@ -11,7 +11,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.text import full_name, normalize_search
-from app.models.conference import Conference
 from app.models.participant import Participant
 from app.participants.schemas import ParticipantShort
 from app.participants.service import participant_flags
@@ -31,13 +30,17 @@ def name_similarity(last: str, first: str, other_last: str, other_first: str) ->
 
 
 async def find_duplicates(
-    session: AsyncSession, last_name: str, first_name: str, *, threshold: float, limit: int
+    session: AsyncSession,
+    conference_id: int,
+    last_name: str,
+    first_name: str,
+    *,
+    threshold: float,
+    limit: int,
 ) -> list[ParticipantShort]:
-    """Похожие участники активной конференции, самые похожие первыми."""
+    """Похожие участники указанной конференции, самые похожие первыми."""
     people = await session.scalars(
-        select(Participant)
-        .join(Conference, Conference.id == Participant.conference_id)
-        .where(Conference.is_active)
+        select(Participant).where(Participant.conference_id == conference_id)
     )
     scored = [
         (score, p)

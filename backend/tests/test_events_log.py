@@ -16,7 +16,7 @@ def at(minutes: int) -> datetime:
     return datetime(2026, 11, 20, 9, 0, tzinfo=UTC) + timedelta(minutes=minutes)
 
 
-async def test_events_of_active_conference_newest_first(
+async def test_events_of_selected_conference_newest_first(
     login_as: LoginAs, db: AsyncSession, devices: Devices
 ) -> None:
     c = await login_as("participants.view")
@@ -55,7 +55,7 @@ async def test_events_of_active_conference_newest_first(
     )
     await db.commit()
 
-    r = await c.get(URL)
+    r = await c.get(URL, params={"conference_id": conf.id})
     assert r.status_code == 200, r.text
     page = r.json()
     assert page["total"] == 3
@@ -116,7 +116,7 @@ async def test_filters_and_pagination(
     await db.commit()
 
     async def total(**params: object) -> int:
-        r = await c.get(URL, params=params)
+        r = await c.get(URL, params={"conference_id": conf.id, **params})
         assert r.status_code == 200, r.text
         value: int = r.json()["total"]
         return value
@@ -127,23 +127,32 @@ async def test_filters_and_pagination(
     assert await total(terminal_id=t2.id, type="scan_rescan") == 1
     assert await total(type="registered") == 0
 
-    page = (await c.get(URL, params={"limit": 1, "offset": 1})).json()
+    page = (await c.get(URL, params={"conference_id": conf.id, "limit": 1, "offset": 1})).json()
     assert page["total"] == 3
     assert [e["type"] for e in page["items"]] == ["scan_rescan"]
 
-    bad = await c.get(URL, params={"type": "teleport"})
+    bad = await c.get(URL, params={"conference_id": conf.id, "type": "teleport"})
     assert bad.status_code == 422
     assert bad.json()["code"] == "validation_error"
 
 
-async def test_no_active_conference_gives_empty_list(login_as: LoginAs, db: AsyncSession) -> None:
+async def test_journal_is_per_conference(login_as: LoginAs, db: AsyncSession) -> None:
+    """Журнал отдаёт события выбранной конференции, даже неактивной; чужие не подмешиваются."""
     c = await login_as("participants.view")
     conf = await make_conference(db, active=False)
     db.add(EventLog(conference_id=conf.id, type="registered", created_at=at(1)))
     await db.commit()
-    assert (await c.get(URL)).json() == {"items": [], "total": 0}
+    own = (await c.get(URL, params={"conference_id": conf.id})).json()
+    assert own["total"] == 1
+    stranger = (await c.get(URL, params={"conference_id": 999999})).json()
+    assert stranger == {"items": [], "total": 0}
+
+    r_no_conf = await c.get(URL)
+    assert r_no_conf.status_code == 422, r_no_conf.text
+    assert "conference_id" in r_no_conf.json()["details"]["fields"]
 
 
 async def test_permissions(login_as: LoginAs, anon: httpx.AsyncClient) -> None:
-    assert (await (await login_as("imports.run")).get(URL)).status_code == 403
-    assert (await anon.get(URL)).status_code == 401
+    params = {"conference_id": 1}
+    assert (await (await login_as("imports.run")).get(URL, params=params)).status_code == 403
+    assert (await anon.get(URL, params=params)).status_code == 401

@@ -19,11 +19,12 @@ async def event_stream(
     hub: EventHub,
     sessionmaker: async_sessionmaker[AsyncSession],
     keepalive_s: float,
+    conference_id: int,
 ) -> AsyncIterator[str]:
-    async with hub.subscribe() as queue:
+    async with hub.subscribe(conference_id) as queue:
         await hub.wait_listening(LISTEN_WAIT_S)
         async with sessionmaker() as session:
-            yield await stats_message(session)
+            yield await stats_message(session, conference_id)
         while True:
             try:
                 yield await asyncio.wait_for(queue.get(), keepalive_s)

@@ -1,11 +1,10 @@
-"""Выборка событий активной конференции."""
+"""Выборка событий выбранной конференции."""
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.text import full_name
 from app.eventlog.schemas import EventOut
-from app.models.conference import Conference
 from app.models.device import Terminal
 from app.models.participant import EventLog, Participant
 from app.models.staff import StaffUser
@@ -13,6 +12,7 @@ from app.models.staff import StaffUser
 
 async def list_events(
     session: AsyncSession,
+    conference_id: int,
     *,
     type: str | None,
     participant_id: int | None,
@@ -20,11 +20,7 @@ async def list_events(
     limit: int,
     offset: int,
 ) -> tuple[list[EventOut], int]:
-    """События активной конференции, новые сверху. Нет активной конференции — пусто."""
-    conference_id = await session.scalar(select(Conference.id).where(Conference.is_active))
-    if conference_id is None:
-        return [], 0
-
+    """События конференции, новые сверху."""
     conditions = [EventLog.conference_id == conference_id]
     if type is not None:
         conditions.append(EventLog.type == type)

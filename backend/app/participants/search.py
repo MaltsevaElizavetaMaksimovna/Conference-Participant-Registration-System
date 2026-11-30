@@ -1,4 +1,4 @@
-"""Список, поиск и счётчик участников активной конференции (B1-09, B1-10, RG-02, RG-04).
+"""Список, поиск и счётчик участников выбранной конференции (B1-09, B1-10, RG-02, RG-04).
 
 Поиск идёт по `search_norm` («фамилия имя отчество», lower, ё -> е): запрос разбивается на
 слова, каждое ищется как часть слова через LIKE, условия объединяются по И.
@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import ParticipantStatus
 from app.core.text import full_name, normalize_search
-from app.models.conference import Conference
 from app.models.participant import Participant
 from app.participants.schemas import (
     ParticipantFilter,
@@ -71,6 +70,7 @@ def _order_by(sort: ParticipantSort) -> list[ColumnElement[Any]]:
 
 async def list_participants(
     session: AsyncSession,
+    conference_id: int,
     *,
     q: str | None,
     filter: ParticipantFilter,
@@ -79,11 +79,7 @@ async def list_participants(
     offset: int,
     min_chars: int,
 ) -> tuple[list[ParticipantShort], int]:
-    """Страница участников активной конференции. Нет активной конференции — пусто."""
-    conference_id = await session.scalar(select(Conference.id).where(Conference.is_active))
-    if conference_id is None:
-        return [], 0
-
+    """Страница участников выбранной конференции; пустая, если её нет."""
     conditions: list[ColumnElement[bool]] = [Participant.conference_id == conference_id]
     conditions += [
         Participant.search_norm.like(f"%{_escape_like(token)}%", escape="\\")
@@ -113,8 +109,8 @@ async def list_participants(
     return items, total or 0
 
 
-async def participant_stats(session: AsyncSession) -> ParticipantStats:
-    """Счётчик «Зарегистрировано X из Y» активной конференции (RG-04). Нет активной — 0 из 0.
+async def participant_stats(session: AsyncSession, conference_id: int) -> ParticipantStats:
+    """Счётчик «Зарегистрировано X из Y» выбранной конференции (RG-04).
 
     `registered` совпадает с `total` списка при `filter=registered`.
     """
@@ -122,8 +118,7 @@ async def participant_stats(session: AsyncSession) -> ParticipantStats:
         await session.execute(
             select(func.count(), func.count().filter(_is_registered()))
             .select_from(Participant)
-            .join(Conference, Conference.id == Participant.conference_id)
-            .where(Conference.is_active)
+            .where(Participant.conference_id == conference_id)
         )
     ).one()
     return ParticipantStats(total=row[0], registered=row[1])

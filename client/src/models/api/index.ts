@@ -19,8 +19,10 @@ export type RegisterOut = components['schemas']['RegisterOut'];
 export type RegisterIn = components['schemas']['RegisterIn'];
 
 export type ConferenceOut = components['schemas']['ConferenceOut'];
+export type ConferenceShort = components['schemas']['ConferenceShort'];
 export type ActiveConferenceOut = components['schemas']['ActiveConferenceOut'];
 export type ConferenceIn = components['schemas']['ConferenceIn'];
+export type ConferencePairingCodeOut = components['schemas']['ConferencePairingCodeOut'];
 
 type TemplateWarnings = {warnings?: {element: number; code: 'near_edge'; message: string}[]};
 export type TemplateOut = components['schemas']['TemplateOut'] & TemplateWarnings;
@@ -49,12 +51,21 @@ export type PingConference = components['schemas']['PingConference'];
 export type TerminalSettings = components['schemas']['TerminalSettings'];
 export type TerminalPrintJobOut = components['schemas']['TerminalPrintJobOut'];
 
+export type TerminalPairingIn = components['schemas']['TerminalPairingIn'];
+export type TerminalPairingClaimOut = components['schemas']['TerminalPairingClaimOut'];
+export type TerminalPairingStatusIn = components['schemas']['TerminalPairingStatusIn'];
+export type TerminalPairingStatusOut = components['schemas']['TerminalPairingStatusOut'];
+export type TerminalPairingAdminOut = components['schemas']['TerminalPairingAdminOut'];
+export type TerminalPairingApproveIn = components['schemas']['TerminalPairingApproveIn'];
+export type TerminalPairingStatus = TerminalPairingAdminOut['status'];
+
 export type ErrorOut = components['schemas']['ErrorOut'];
 
 export type ImportReportOut = components['schemas']['ImportReportOut'] & {
     photos?: {total: number; loaded: number; failed: number; pending: number};
 };
 export type ImportAcceptedOut = components['schemas']['ImportAcceptedOut'];
+export type ImportBatchShort = components['schemas']['ImportBatchShort'];
 
 export type PrintJobOut = components['schemas']['PrintJobOut'];
 export type PrintJobRefOut = components['schemas']['PrintJobRefOut'];
@@ -74,6 +85,7 @@ export type PrinterAdminOut = components['schemas']['PrinterAdminOut'];
 export type PrinterIn = components['schemas']['PrinterIn'];
 export type PrinterOut = components['schemas']['PrinterOut'];
 export type PrinterTokenOut = components['schemas']['PrinterTokenOut'];
+export type PrinterPairingCodeOut = components['schemas']['PrinterPairingCodeOut'];
 
 export type ProfileActive = components['schemas']['ProfileActive'];
 export type ProfileRevoked = components['schemas']['ProfileRevoked'];

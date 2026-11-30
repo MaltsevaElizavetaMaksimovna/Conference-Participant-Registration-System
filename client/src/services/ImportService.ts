@@ -1,5 +1,5 @@
 import {adminApi} from '~/api/adminApi';
-import type {ImportAcceptedOut, ImportReportOut} from '~/models/api';
+import type {ImportAcceptedOut, ImportReportOut, PageImportBatchShort} from '~/models/api';
 import type {AxiosResponse} from "axios";
 
 export class ImportService {
@@ -18,8 +18,18 @@ export class ImportService {
         );
     }
 
-    static async downloadTemplate(): Promise<AxiosResponse<Blob>> {
-        return await adminApi.get('/admin/import-template.xlsx', {
+    static async listBatches(
+        conferenceId: number, limit = 20, offset = 0,
+    ): Promise<AxiosResponse<PageImportBatchShort>> {
+        return await adminApi.get<PageImportBatchShort>(
+            `/admin/conferences/${conferenceId}/imports`,
+            {params: {limit, offset}},
+        );
+    }
+
+    /** Шаблон с дополнительными полями выбранной конференции. */
+    static async downloadTemplate(conferenceId: number): Promise<AxiosResponse<Blob>> {
+        return await adminApi.get(`/admin/conferences/${conferenceId}/import-template.xlsx`, {
             responseType: 'blob',
         });
     }

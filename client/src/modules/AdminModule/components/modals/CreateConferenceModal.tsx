@@ -12,6 +12,9 @@ export const CreateConferenceModal = ({onClose, conference}: Props) => {
     const dispatch = useAppDispatch();
     const [formData, setFormData] = useState<ConferenceIn>({
         title: conference?.title ?? '', date_from: conference?.date_from ?? '', date_to: conference?.date_to ?? '',
+        time_from: conference?.time_from?.slice(0, 5) ?? '',
+        time_to: conference?.time_to?.slice(0, 5) ?? '',
+        venue: conference?.venue ?? '',
         badge_type: conference?.badge_type ?? 'single', invite_id_regex: conference?.invite_id_regex,
         front_template_id: conference?.front_template_id, back_template_id: conference?.back_template_id,
         changed_template_id: conference?.changed_template_id, changed_back_template_id: conference?.changed_back_template_id,
@@ -26,14 +29,35 @@ export const CreateConferenceModal = ({onClose, conference}: Props) => {
             setError('Заполните все обязательные поля');
             return;
         }
+        const timeFrom = formData.time_from?.trim() || null;
+        const timeTo = formData.time_to?.trim() || null;
+        if ((timeFrom === null) !== (timeTo === null)) {
+            setError('Укажите и время начала, и время окончания (или ни одного)');
+            return;
+        }
+        if (timeFrom && timeTo && formData.date_from === formData.date_to && timeTo < timeFrom) {
+            setError('Время окончания раньше времени начала');
+            return;
+        }
+        if (formData.date_to < formData.date_from) {
+            setError('Дата окончания раньше даты начала');
+            return;
+        }
+
+        const payload: ConferenceIn = {
+            ...formData,
+            time_from: timeFrom,
+            time_to: timeTo,
+            venue: formData.venue?.trim() || null,
+        };
 
         setSaving(true);
         setError(null);
         try {
             if (conference) {
-                await dispatch(updateConference({id: conference.id, data: formData})).unwrap();
+                await dispatch(updateConference({id: conference.id, data: payload})).unwrap();
             } else {
-                await dispatch(createConference(formData)).unwrap();
+                await dispatch(createConference(payload)).unwrap();
             }
             dispatch(fetchConferences({limit: 100, offset: 0}));
             onClose();
@@ -93,6 +117,52 @@ export const CreateConferenceModal = ({onClose, conference}: Props) => {
                                 required
                             />
                         </div>
+                    </div>
+
+                    <div style={{display: 'flex', gap: '12px'}}>
+                        <div style={{flex: 1}}>
+                            <label style={{
+                                fontSize: '12px',
+                                color: 'var(--tpu-gray-text)',
+                                marginBottom: '4px',
+                                display: 'block'
+                            }}>Время начала</label>
+                            <input
+                                type="time"
+                                className="modal_input"
+                                value={formData.time_from ?? ''}
+                                onChange={e => setFormData({...formData, time_from: e.target.value})}
+                            />
+                        </div>
+                        <div style={{flex: 1}}>
+                            <label style={{
+                                fontSize: '12px',
+                                color: 'var(--tpu-gray-text)',
+                                marginBottom: '4px',
+                                display: 'block'
+                            }}>Время окончания</label>
+                            <input
+                                type="time"
+                                className="modal_input"
+                                value={formData.time_to ?? ''}
+                                onChange={e => setFormData({...formData, time_to: e.target.value})}
+                            />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style={{
+                            fontSize: '12px',
+                            color: 'var(--tpu-gray-text)',
+                            marginBottom: '4px',
+                            display: 'block'
+                        }}>Место проведения</label>
+                        <input
+                            className="modal_input"
+                            placeholder="Корпус, аудитория, адрес"
+                            value={formData.venue ?? ''}
+                            onChange={e => setFormData({...formData, venue: e.target.value})}
+                        />
                     </div>
 
                     <div>

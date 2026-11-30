@@ -470,12 +470,14 @@ async def test_forged_scan_id_signature_is_rejected(
     assert r.status_code == 409
 
 
-async def test_confirm_participant_of_inactive_conference_is_404(
+async def test_confirm_participant_of_other_conference_is_404(
     db_client: httpx.AsyncClient, db: AsyncSession, devices: Devices, app: FastAPI
 ) -> None:
-    old = await make_conference(db, active=False)
-    p = await make_participant(db, old, "OLD")
-    terminal, token = await devices.terminal()
+    """Терминал своей конференции не регистрирует участника чужой."""
+    own = await make_conference(db, title="Своя")
+    other = await make_conference(db, active=False, title="Чужая")
+    p = await make_participant(db, other, "OLD")
+    terminal, token = await devices.terminal(conference=own)
     scan_id = issue_scan_id(app.state.settings.secret_key, terminal.id, p.id)
 
     r = await confirm(db_client, token, p.id, scan_id)

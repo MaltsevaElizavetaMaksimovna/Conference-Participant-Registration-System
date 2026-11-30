@@ -1,4 +1,4 @@
-import {createAsyncThunk, createSlice} from "@reduxjs/toolkit";
+import {createAsyncThunk, createSlice, type PayloadAction} from "@reduxjs/toolkit";
 import ConferenceService from "~/services/ConferenceService";
 import {parseError} from "~/utils/ParseError";
 import type {Errors} from "~/models/Errors";
@@ -6,16 +6,46 @@ import type {
     ActiveConferenceOut,
     ConferenceIn,
     ConferenceOut,
+    ConferenceShort,
     PageConferenceOut,
 } from "~/models/api";
 
 export type AsyncStatus = 'idle' | 'loading' | 'success' | 'error';
+
+const CURRENT_CONFERENCE_KEY = 'rs_current_conference_id';
+
+function readStoredConferenceId(): number | null {
+    try {
+        const raw = localStorage.getItem(CURRENT_CONFERENCE_KEY);
+        if (!raw) return null;
+        const id = Number(raw);
+        return Number.isSafeInteger(id) && id > 0 ? id : null;
+    } catch {
+        return null;
+    }
+}
+
+function storeConferenceId(id: number | null) {
+    try {
+        if (id === null) localStorage.removeItem(CURRENT_CONFERENCE_KEY);
+        else localStorage.setItem(CURRENT_CONFERENCE_KEY, String(id));
+    } catch {
+        // localStorage может быть недоступен (приватный режим) — работаем без запоминания
+    }
+}
 
 
 export interface ConferenceState {
     active: ActiveConferenceOut | null;
     activeStatus: AsyncStatus;
     activeError: Errors | null;
+
+    /** Конференции для выбора рабочей в шапке панели (любой сотрудник). */
+    staffList: ConferenceShort[];
+    staffListStatus: AsyncStatus;
+    staffListError: Errors | null;
+    /** Выбранная рабочая конференция; запоминается в localStorage. */
+    currentId: number | null;
 
     list: ConferenceOut[];
     listTotal: number;
@@ -41,6 +71,11 @@ const initialState: ConferenceState = {
     active: null,
     activeStatus: 'idle',
     activeError: null,
+
+    staffList: [],
+    staffListStatus: 'idle',
+    staffListError: null,
+    currentId: readStoredConferenceId(),
 
     list: [],
     listTotal: 0,
@@ -70,6 +105,36 @@ export const fetchActiveConference = createAsyncThunk<
     async (_, {rejectWithValue}) => {
         try {
             const response = await ConferenceService.getActive()
+            return response.data
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+)
+
+function toShort(conf: ConferenceOut): ConferenceShort {
+    return {
+        id: conf.id,
+        title: conf.title,
+        date_from: conf.date_from,
+        date_to: conf.date_to,
+        time_from: conf.time_from ?? null,
+        time_to: conf.time_to ?? null,
+        venue: conf.venue ?? null,
+        is_active: conf.is_active,
+        participants_total: conf.participants_total,
+    };
+}
+
+export const fetchStaffConferences = createAsyncThunk<
+    ConferenceShort[],
+    void,
+    { rejectValue: Errors }
+>(
+    'conference/fetchStaffConferences',
+    async (_, {rejectWithValue, signal}) => {
+        try {
+            const response = await ConferenceService.staffList(signal);
             return response.data
         } catch (e) {
             return rejectWithValue(parseError(e));
@@ -178,10 +243,35 @@ export const conferenceSlice = createSlice({
             state.createError = null;
             state.updateError = null;
             state.activateError = null;
+            state.staffListError = null;
+        },
+        /** Выбрать рабочую конференцию панели; id запоминается между сеансами. */
+        selectConference(state, action: PayloadAction<number | null>) {
+            state.currentId = action.payload;
+            storeConferenceId(action.payload);
         },
 
     },
     extraReducers: builder => {
+        builder.addCase(fetchStaffConferences.pending, (state) => {
+            state.staffListStatus = 'loading'
+            state.staffListError = null
+        })
+        builder.addCase(fetchStaffConferences.rejected, (state, action) => {
+            state.staffListStatus = 'error'
+            state.staffListError = action.payload ?? null;
+        })
+        builder.addCase(fetchStaffConferences.fulfilled, (state, action) => {
+            state.staffListStatus = 'success'
+            state.staffList = action.payload
+            const available = new Set(action.payload.map(conference => conference.id));
+            if (state.currentId !== null && available.has(state.currentId)) return;
+            // Сохранённый выбор пропал (конференцию убрали) — берём активную или первую
+            const next = action.payload.find(conference => conference.is_active) ?? action.payload[0];
+            state.currentId = next?.id ?? null;
+            storeConferenceId(state.currentId);
+        })
+
         builder.addCase(fetchActiveConference.pending, (state, action) => {
             state.activeStatus = 'loading'
             state.activeError = null
@@ -234,6 +324,7 @@ export const conferenceSlice = createSlice({
             state.createStatus = 'success'
             state.list.unshift(action.payload)
             state.listTotal += 1
+            state.staffList.unshift(toShort(action.payload))
         })
 
         builder.addCase(updateConference.pending, (state, action) => {
@@ -251,6 +342,9 @@ export const conferenceSlice = createSlice({
             const idx = state.list.findIndex((c) => c.id === updated.id)
             if (idx !== -1) state.list[idx] = updated
 
+            const shortIdx = state.staffList.findIndex((c) => c.id === updated.id)
+            if (shortIdx !== -1) state.staffList[shortIdx] = toShort(updated)
+
             if (state.selected?.id === updated.id) {
                 state.selected = updated
             }
@@ -262,6 +356,9 @@ export const conferenceSlice = createSlice({
                     title: updated.title,
                     badge_type: updated.badge_type,
                     date_from: updated.date_from,
+                    time_from: updated.time_from ?? null,
+                    time_to: updated.time_to ?? null,
+                    venue: updated.venue ?? null,
                 }
             }
         })
@@ -281,6 +378,9 @@ export const conferenceSlice = createSlice({
             for (const conf of state.list) {
                 conf.is_active = conf.id === activated.id;
             }
+            for (const conf of state.staffList) {
+                conf.is_active = conf.id === activated.id;
+            }
 
             state.active = {
                 id: activated.id,
@@ -288,6 +388,9 @@ export const conferenceSlice = createSlice({
                 title: activated.title,
                 badge_type: activated.badge_type,
                 date_from: activated.date_from,
+                time_from: activated.time_from ?? null,
+                time_to: activated.time_to ?? null,
+                venue: activated.venue ?? null,
             }
             state.activeStatus = 'success'
         })
@@ -295,5 +398,5 @@ export const conferenceSlice = createSlice({
     }
 })
 
-export const {clearActive, clearSelected, clearErrors} = conferenceSlice.actions
+export const {clearActive, clearSelected, clearErrors, selectConference} = conferenceSlice.actions
 export const conferenceReducer = conferenceSlice.reducer

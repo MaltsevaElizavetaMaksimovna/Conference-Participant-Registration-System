@@ -21,7 +21,15 @@ SECURITY_HEADERS = {
     "x-robots-tag": "noindex, nofollow",
     "x-content-type-options": "nosniff",
 }
-PROFILE_KEYS = {"status", "full_name", "position", "organization", "photo_url"}
+PROFILE_KEYS = {
+    "status",
+    "full_name",
+    "position",
+    "organization",
+    "conference_title",
+    "conference_venue",
+    "photo_url",
+}
 
 
 @pytest.fixture
@@ -75,6 +83,8 @@ async def test_active_profile_has_exactly_the_allowed_fields(
         "full_name": "Иванов Пётр Сергеевич",
         "position": "Инженер",
         "organization": "ООО Ромашка",
+        "conference_title": "Тестовая конференция",
+        "conference_venue": None,
         "photo_url": f"/api/public/profile/{token}/photo",
     }
 

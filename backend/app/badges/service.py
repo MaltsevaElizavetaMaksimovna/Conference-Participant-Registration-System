@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import BadgeTokenStatus
+from app.models.conference import Conference
 from app.models.participant import BadgeToken, Participant
 
 # Токены выдаёт `secrets.token_urlsafe(16)` (22 символа); границы с запасом. Всё остальное —
@@ -24,6 +25,8 @@ class ProfileRecord:
     position: str | None
     organization: str | None
     photo_path: str | None
+    conference_title: str
+    conference_venue: str | None
 
 
 def is_valid_token_format(token: str) -> bool:
@@ -44,20 +47,25 @@ async def find_profile(session: AsyncSession, token: str) -> ProfileRecord | Non
                 Participant.position,
                 Participant.organization,
                 Participant.photo_path,
+                Conference.title,
+                Conference.venue,
             )
             .join(Participant, Participant.id == BadgeToken.participant_id)
+            .join(Conference, Conference.id == Participant.conference_id)
             .where(BadgeToken.token == token)
         )
     ).one_or_none()
     if row is None:
         return None
-    status, last, first, middle, position, organization, photo_path = row
+    status, last, first, middle, position, organization, photo_path, title, venue = row
     return ProfileRecord(
         revoked=status != BadgeTokenStatus.ACTIVE,
         name_parts=(last, first, middle),
         position=position,
         organization=organization,
         photo_path=photo_path,
+        conference_title=title,
+        conference_venue=venue,
     )
 
 

@@ -18,13 +18,17 @@ export interface ParticipantListParams {
     offset?: number;
 }
 
+export type ParticipantListQuery = ParticipantListParams & {conference_id: number};
+
 export class ParticipantService {
-    static async list(params: ParticipantListParams = {}): Promise<AxiosResponse<PageParticipantShort>> {
-        return adminApi.get<PageParticipantShort>('/participants', { params });
+    static async list(params: ParticipantListQuery, signal?: AbortSignal): Promise<AxiosResponse<PageParticipantShort>> {
+        return adminApi.get<PageParticipantShort>('/participants', {params, signal});
     }
 
-    static async stats(): Promise<AxiosResponse<ParticipantStats>> {
-        return adminApi.get<ParticipantStats>('/participants/stats');
+    static async stats(conferenceId: number, signal?: AbortSignal): Promise<AxiosResponse<ParticipantStats>> {
+        return adminApi.get<ParticipantStats>('/participants/stats', {
+            params: {conference_id: conferenceId}, signal,
+        });
     }
 
     static async getById(id: number): Promise<AxiosResponse<ParticipantCard>> {

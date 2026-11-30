@@ -8,6 +8,7 @@ import {
     selectParticipant,
     clearSelected,
     fetchParticipantById,
+    resetForConference,
     updateStatsFromSSE,
 } from '~/store/reducers/AdminSlice';
 import {useNavigate} from "react-router";
@@ -28,24 +29,35 @@ export const AdminPanel = () => {
     const {user, loginError} = useAppSelector(state => state.authReducer);
     const {participants, listStatus, listError, listTotal, filters, stats, selectedId} =
         useAppSelector(state => state.adminReducer);
-    const conferenceId = useAppSelector(state => state.conferenceReducer.active?.id);
+    const conferenceId = useAppSelector(state => state.conferenceReducer.currentId);
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [reconnecting, setReconnecting] = useState(false);
 
     useEffect(() => {
+        if (conferenceId === null) return;
+        dispatch(resetForConference());
+    }, [dispatch, conferenceId]);
+
+    useEffect(() => {
+        if (conferenceId === null) return;
         const request = dispatch(fetchParticipants(filters));
         return () => { request.abort(); };
     }, [dispatch, filters, conferenceId]);
 
     useEffect(() => {
+        if (conferenceId === null) return;
         if (listStatus === 'success' && filters.offset > 0 && filters.offset >= listTotal) {
             dispatch(setFilters({offset: Math.max(0, Math.ceil(listTotal / filters.limit) - 1) * filters.limit}));
         }
     }, [dispatch, filters.limit, filters.offset, listStatus, listTotal]);
 
     useEffect(() => {
+        if (conferenceId === null) return;
         const statsRequest = dispatch(fetchParticipantsStats());
-        const events = new EventSource(BASE_URL + '/events/stream', {withCredentials: true});
+        const events = new EventSource(
+            `${BASE_URL}/events/stream?conference_id=${conferenceId}`,
+            {withCredentials: true},
+        );
         let refreshTimer: number | undefined;
         let listDirty = false;
         let cardDirty = false;
@@ -120,6 +132,12 @@ export const AdminPanel = () => {
                     </div>
                 </header>
 
+                {conferenceId === null ? (
+                    <p role="status">
+                        Выберите рабочую конференцию в шапке панели: участники, счётчик и журнал
+                        показываются только по ней.
+                    </p>
+                ) : (<>
                 {loginError && <p role="alert">{loginError.message}</p>}
                 {reconnecting && <p role="status">Восстанавливаем связь с панелью…</p>}
                 {user?.permissions.includes('stickers.print') && <PanelPrinterSelect/>}
@@ -224,6 +242,7 @@ export const AdminPanel = () => {
                                 onClick={() => dispatch(setFilters({offset: filters.offset + filters.limit}))}>Далее</button>
                     </nav>
                 )}
+                </>)}
             </main>
 
             {selectedId !== null && <ParticipantCardModal key={selectedId}/>}

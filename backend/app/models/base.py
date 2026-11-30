@@ -1,6 +1,6 @@
 """Общие хелперы для моделей: PK, FK, временные метки, CHECK по StrEnum."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from enum import StrEnum
 from typing import Any
 
@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Text,
+    Time,
     func,
     text,
 )
@@ -18,8 +19,8 @@ from sqlalchemy.orm import MappedColumn, mapped_column
 
 from app.core.db import Base
 
-# Аннотации по умолчанию: datetime -> timestamptz, str -> text
-Base.registry.update_type_annotation_map({datetime: DateTime(timezone=True), str: Text})
+# Аннотации по умолчанию: datetime -> timestamptz, time -> time, str -> text
+Base.registry.update_type_annotation_map({datetime: DateTime(timezone=True), time: Time, str: Text})
 
 FALSE = text("false")
 TRUE = text("true")

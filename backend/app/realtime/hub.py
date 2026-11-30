@@ -1,9 +1,10 @@
 """Раздача событий панели: одно `LISTEN regsys_events` на процесс (B1-11, RG-04, NF-01).
 
 Источник — `pg_notify` из транзакций регистрации, печати и правок (`app.eventlog.notify`): событие
-приходит только после COMMIT. На каждое `participant_updated` активной конференции хаб читает
-актуальные статус и пометки участника и свежий счётчик и кладёт готовые SSE-сообщения в очереди
-всех подписчиков. Соединение поднимается при первом подписчике и восстанавливается после обрыва.
+приходит только после COMMIT. На каждое `participant_updated` хаб читает актуальные статус и
+пометки участника и свежий счётчик **его конференции** и кладёт готовые SSE-сообщения в очереди
+подписчиков этой конференции. Соединение поднимается при первом подписчике и восстанавливается
+после обрыва.
 """
 
 import asyncio
@@ -20,7 +21,6 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.eventlog.notify import EVENTS_CHANNEL, PARTICIPANT_UPDATED
-from app.models.conference import Conference
 from app.models.participant import Participant
 from app.participants.search import participant_stats
 from app.participants.service import participant_flags
@@ -46,8 +46,8 @@ def psycopg_conninfo(database_url: str) -> str:
     return url.render_as_string(hide_password=False)
 
 
-async def stats_message(session: AsyncSession) -> str:
-    stats = await participant_stats(session)
+async def stats_message(session: AsyncSession, conference_id: int) -> str:
+    stats = await participant_stats(session, conference_id)
     return sse_message(STATS_EVENT, StatsEvent(registered=stats.registered, total=stats.total))
 
 
@@ -76,7 +76,8 @@ class EventHub:
         self._sessionmaker = sessionmaker
         self._reconnect_s = reconnect_s
         self._queue_size = queue_size
-        self._subscribers: set[asyncio.Queue[str]] = set()
+        # Очередь -> конференция подписчика: чужие события в неё не попадают
+        self._subscribers: dict[asyncio.Queue[str], int] = {}
         self._task: asyncio.Task[None] | None = None
         self._listening = asyncio.Event()
 
@@ -85,16 +86,16 @@ class EventHub:
         return len(self._subscribers)
 
     @contextlib.asynccontextmanager
-    async def subscribe(self) -> AsyncIterator[asyncio.Queue[str]]:
-        """Очередь готовых SSE-сообщений на время подключения клиента."""
+    async def subscribe(self, conference_id: int) -> AsyncIterator[asyncio.Queue[str]]:
+        """Очередь готовых SSE-сообщений выбранной конференции на время подключения."""
         queue: asyncio.Queue[str] = asyncio.Queue(self._queue_size)
-        self._subscribers.add(queue)
+        self._subscribers[queue] = conference_id
         if self._task is None or self._task.done():
             self._task = asyncio.create_task(self._run(), name="realtime-listen")
         try:
             yield queue
         finally:
-            self._subscribers.discard(queue)
+            self._subscribers.pop(queue, None)
 
     async def wait_listening(self, timeout_s: float) -> bool:
         """Дождаться, пока LISTEN установлен (события после этого не теряются)."""
@@ -135,9 +136,7 @@ class EventHub:
         try:
             async with self._sessionmaker() as session:
                 p = await session.scalar(
-                    select(Participant)
-                    .join(Conference, Conference.id == Participant.conference_id)
-                    .where(Participant.id == participant_id, Conference.is_active)
+                    select(Participant).where(Participant.id == participant_id)
                 )
                 if p is None:
                     return
@@ -146,15 +145,18 @@ class EventHub:
                     status=p.status,  # type: ignore[arg-type]
                     flags=participant_flags(p),
                 )
-                stats = await stats_message(session)
+                stats = await stats_message(session, p.conference_id)
+                conference_id = p.conference_id
         except Exception as exc:
             log.error("Событие участника %s не разослано (%s)", participant_id, type(exc).__name__)
             return
-        self._broadcast(sse_message(PARTICIPANT_UPDATED_EVENT, updated))
-        self._broadcast(stats)
+        self._broadcast(sse_message(PARTICIPANT_UPDATED_EVENT, updated), conference_id)
+        self._broadcast(stats, conference_id)
 
-    def _broadcast(self, message: str) -> None:
-        for queue in list(self._subscribers):
+    def _broadcast(self, message: str, conference_id: int) -> None:
+        for queue, subscriber_conference in list(self._subscribers.items()):
+            if subscriber_conference != conference_id:
+                continue
             if queue.full():
                 # медленный клиент: теряет самое старое, свежий stats всё равно придёт
                 queue.get_nowait()

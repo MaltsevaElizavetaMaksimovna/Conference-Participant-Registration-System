@@ -1,7 +1,7 @@
 import {useState, useEffect} from 'react';
 import {Link, useSearchParams} from 'react-router';
 import {useAppDispatch, useAppSelector} from '~/hooks/redux';
-import {fetchConferences, activateConference} from '~/store/reducers/ConferenceSlice';
+import {fetchConferences, activateConference, selectConference} from '~/store/reducers/ConferenceSlice';
 import {
     fetchTerminals,
     fetchPrinters,
@@ -11,19 +11,42 @@ import {
     blockUser,
     unblockUser,
     deleteRole,
-    clearLastToken
+    clearLastToken,
+    fetchPairings,
+    rejectPairing,
+    issueConferenceCode,
+    clearConferenceCode,
 } from '~/store/reducers/SettingsSlice';
-import type {ConferenceOut, PrinterAdminOut, RoleOut, TerminalOut, UserOut} from '~/models/api';
+import type {
+    ConferenceOut, PrinterAdminOut, RoleOut, TerminalOut, TerminalPairingAdminOut, UserOut,
+} from '~/models/api';
 import {CreateConferenceModal} from "~/modules/AdminModule/components/modals/CreateConferenceModal";
 import {CreateTerminalModal} from "~/modules/AdminModule/components/modals/CreateTerminalModal";
 import {CreatePrinterModal} from "~/modules/AdminModule/components/modals/CreatePrinterModal";
 import {CreateUserModal} from "~/modules/AdminModule/components/modals/CreateUserModal";
 import {RoleModal} from "~/modules/AdminModule/components/modals/RoleModal";
 import {TerminalTokenModal} from "~/modules/AdminModule/components/modals/TerminalTokenModal";
+import {PairingCodeModal} from "~/modules/AdminModule/components/modals/PairingCodeModal";
+import {PairingApproveModal} from "~/modules/AdminModule/components/modals/PairingApproveModal";
 
 import {settingsTabs, type SettingsTab} from './staffNavigation';
 import {TemplateEditor} from './templates/TemplateEditor';
 import {PrinterSettings} from './PrinterSettings';
+
+const pairingStatusLabel: Record<TerminalPairingAdminOut['status'], string> = {
+    pending: 'Ожидает',
+    approved: 'Подтверждена',
+    claimed: 'Подключена',
+    rejected: 'Отклонена',
+    expired: 'Просрочена',
+};
+
+function formatPairingDate(iso: string): string {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('ru-RU', {
+        dateStyle: 'short', timeStyle: 'short',
+    });
+}
 
 export const AdminSettings = () => {
     const dispatch = useAppDispatch();
@@ -38,12 +61,17 @@ export const AdminSettings = () => {
     const activeTab = visibleTabs.includes(chosenTab) ? chosenTab : visibleTabs[0];
 
     const {list: conferences} = useAppSelector(state => state.conferenceReducer);
-    const {terminals, printers, users, roles, lastIssuedToken} = useAppSelector(state => state.settingsReducer);
+    const currentId = useAppSelector(state => state.conferenceReducer.currentId);
+    const {
+        terminals, printers, users, roles, lastIssuedToken,
+        pairings, pairingsStatus, pairingsError, conferenceCode, error: settingsError,
+    } = useAppSelector(state => state.settingsReducer);
 
     const [conferenceModal, setConferenceModal] = useState<ConferenceOut | null>();
     const [terminalModal, setTerminalModal] = useState<TerminalOut | null>();
     const [printerModal, setPrinterModal] = useState<PrinterAdminOut | null>();
     const [userModal, setUserModal] = useState<UserOut | null>();
+    const [pairingModal, setPairingModal] = useState<TerminalPairingAdminOut | null>(null);
     const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
     const [editingRole, setEditingRole] = useState<RoleOut | null>(null);
 
@@ -54,12 +82,30 @@ export const AdminSettings = () => {
             dispatch(fetchTerminals());
             dispatch(fetchPrinters());
         }
+        if (activeTab === 'pairings') {
+            dispatch(fetchPairings({conferenceId: currentId}));
+            dispatch(fetchTerminals());
+            dispatch(fetchPrinters());
+        }
         if (activeTab === 'users') {
             dispatch(fetchUsers());
             dispatch(fetchRoles());
         }
         if (activeTab === 'roles') dispatch(fetchRoles());
-    }, [dispatch, activeTab, templateConferenceId]);
+    }, [dispatch, activeTab, templateConferenceId, currentId]);
+
+    const handleIssueConferenceCode = (id: number) => {
+        if (window.confirm('Выдать новый код подключения терминалов? Предыдущий код перестанет работать.')) {
+            void dispatch(issueConferenceCode(id));
+        }
+    };
+
+    const handleRejectPairing = (pairing: TerminalPairingAdminOut) => {
+        if (!window.confirm(`Отклонить заявку «${pairing.requested_name}»?`)) return;
+        void dispatch(rejectPairing({
+            pairingId: pairing.id, conferenceId: pairing.conference_id,
+        }));
+    };
 
     const handleActivateConference = (id: number) => {
         if (window.confirm('Сделать эту конференцию активной? Терминалы переключатся на неё.')) {
@@ -112,6 +158,7 @@ export const AdminSettings = () => {
     return (
         <div className="admin_main admin_settings">
             <h1 style={{marginBottom: '24px'}}>Настройки системы</h1>
+            {settingsError && <p role="alert" style={{color: 'var(--danger)'}}>{settingsError.message}</p>}
 
             <div style={{
                 display: 'flex',
@@ -129,7 +176,8 @@ export const AdminSettings = () => {
                     >
                         {tab === 'conferences' ? 'Конференции' :
                             tab === 'terminals' ? 'Терминалы и принтеры' :
-                                tab === 'users' ? 'Сотрудники' : 'Роли'}
+                                tab === 'pairings' ? 'Подключение терминалов' :
+                                    tab === 'users' ? 'Сотрудники' : 'Роли'}
                     </button>
                 ))}
             </div>
@@ -165,20 +213,49 @@ export const AdminSettings = () => {
                             <tbody>
                             {conferences.map(c => (
                                 <tr key={c.id}>
-                                    <td>{c.title}</td>
-                                    <td>{c.date_from} — {c.date_to}</td>
+                                    <td>
+                                        {c.title}
+                                        {c.venue && <div style={{
+                                            fontSize: '12px',
+                                            color: 'var(--tpu-gray-text)',
+                                        }}>{c.venue}</div>}
+                                    </td>
+                                    <td>
+                                        {c.date_from} — {c.date_to}
+                                        {c.time_from && c.time_to && <div style={{
+                                            fontSize: '12px',
+                                            color: 'var(--tpu-gray-text)',
+                                        }}>{c.time_from.slice(0, 5)}–{c.time_to.slice(0, 5)}</div>}
+                                    </td>
                                     <td>
                                         {c.badge_type === 'single' ? 'Односторонний' :
                                             c.badge_type === 'double' ? 'Двусторонний' : 'Без бейджа'}
                                     </td>
                                     <td>
-                                        {c.is_active
-                                            ? <span className="badge badge_success">Активна</span>
-                                            : <span className="badge badge_muted">Неактивна</span>
-                                        }
+                                        {c.id === currentId && <span className="badge badge_success">Рабочая</span>}
+                                        {c.is_active && <span className="badge badge_muted">Активна</span>}
+                                        {c.id !== currentId && !c.is_active &&
+                                            <span className="badge badge_muted">—</span>}
                                     </td>
                                     <td>
                                         <div className="actions_cell">
+                                            {c.id !== currentId && (
+                                                <button
+                                                    className="icon_btn"
+                                                    onClick={() => dispatch(selectConference(c.id))}
+                                                >
+                                                    Сделать рабочей
+                                                </button>
+                                            )}
+                                            <button
+                                                className="icon_btn"
+                                                onClick={() => handleIssueConferenceCode(c.id)}
+                                                title={c.pairing_code_set
+                                                    ? 'Код уже выпускался: новый отменит предыдущий'
+                                                    : 'Терминалы подключаются по этому коду'}
+                                            >
+                                                Код подключения
+                                            </button>
                                             {!c.is_active && (
                                                 <button
                                                     className="icon_btn"
@@ -216,13 +293,6 @@ export const AdminSettings = () => {
                         <h2>Терминалы и Принтеры</h2>
                         <div style={{display: 'flex', gap: '8px'}}>
                             <button
-                                className="btn btn_secondary"
-                                style={{flex: 'none', padding: '8px 16px'}}
-                                onClick={() => setPrinterModal(null)}
-                            >
-                                + Принтер
-                            </button>
-                            <button
                                 className="btn btn_primary"
                                 style={{flex: 'none', padding: '8px 16px'}}
                                 onClick={() => setTerminalModal(null)}
@@ -231,12 +301,18 @@ export const AdminSettings = () => {
                             </button>
                         </div>
                     </div>
+                    <p style={{fontSize: '14px', color: 'var(--tpu-gray-text)', marginBottom: '16px'}}>
+                        Терминалы подключаются по коду конференции, принтер выбирается или
+                        создаётся при подтверждении заявки. Здесь можно изменить привязку и
+                        калибровку принтера.
+                    </p>
 
                     <div className="table_wrapper">
                         <table className="table">
                             <thead>
                             <tr>
                                 <th>Название терминала</th>
+                                <th>Конференция</th>
                                 <th>Принтер</th>
                                 <th>Статус</th>
                                 <th>Действия</th>
@@ -248,6 +324,7 @@ export const AdminSettings = () => {
                                 return (
                                     <tr key={t.id}>
                                         <td>{t.name}</td>
+                                        <td>{t.conference_title ?? '—'}</td>
                                         <td>{printer ? printer.name : 'Не привязан'}</td>
                                         <td>
                                             {t.enabled
@@ -272,13 +349,98 @@ export const AdminSettings = () => {
                             })}
                             {terminals.length === 0 && (
                                 <tr>
-                                    <td colSpan={4} style={{textAlign: 'center'}}>Терминалов пока нет</td>
+                                    <td colSpan={5} style={{textAlign: 'center'}}>Терминалов пока нет</td>
                                 </tr>
                             )}
                             </tbody>
                         </table>
                     </div>
                     <PrinterSettings printers={printers} onEdit={setPrinterModal}/>
+                </div>
+            )}
+
+            {activeTab === 'pairings' && (
+                <div>
+                    <div style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: '16px'
+                    }}>
+                        <h2>Заявки терминалов</h2>
+                        <button
+                            className="btn btn_secondary"
+                            style={{flex: 'none', padding: '8px 16px'}}
+                            onClick={() => dispatch(fetchPairings({conferenceId: currentId}))}
+                        >
+                            Обновить
+                        </button>
+                    </div>
+                    <p style={{fontSize: '14px', color: 'var(--tpu-gray-text)', marginBottom: '16px'}}>
+                        Терминал вводит код подключения и имя, администратор подтверждает заявку
+                        и выбирает принтер. Показаны заявки выбранной рабочей конференции.
+                    </p>
+                    {pairingsError && <p role="alert">{pairingsError.message}</p>}
+                    {pairingsStatus === 'loading' && pairings.length === 0 && <p>Загрузка...</p>}
+                    <div className="table_wrapper">
+                        <table className="table" aria-label="Заявки терминалов">
+                            <thead>
+                            <tr>
+                                <th>Терминал</th>
+                                <th>Конференция</th>
+                                <th>IP</th>
+                                <th>Создана</th>
+                                <th>Статус</th>
+                                <th>Действия</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            {pairings.map(pairing => (
+                                <tr key={pairing.id}>
+                                    <td>{pairing.requested_name}</td>
+                                    <td>{pairing.conference_title}</td>
+                                    <td>{pairing.ip ?? '—'}</td>
+                                    <td>{formatPairingDate(pairing.created_at)}</td>
+                                    <td>
+                                        <span className={`badge ${
+                                            pairing.status === 'pending' ? 'badge_warn' :
+                                                pairing.status === 'rejected' || pairing.status === 'expired'
+                                                    ? 'badge_muted' : 'badge_success'
+                                        }`}>{pairingStatusLabel[pairing.status]}</span>
+                                    </td>
+                                    <td>
+                                        <div className="actions_cell">
+                                            {pairing.status === 'pending' && (<>
+                                                <button className="icon_btn"
+                                                        style={{color: 'var(--tpu-green)'}}
+                                                        onClick={() => setPairingModal(pairing)}>
+                                                    Подтвердить
+                                                </button>
+                                                <button className="icon_btn"
+                                                        style={{color: 'var(--danger)'}}
+                                                        onClick={() => handleRejectPairing(pairing)}>
+                                                    Отклонить
+                                                </button>
+                                            </>)}
+                                            {pairing.status !== 'pending' && pairing.terminal_id !== null && (
+                                                <span style={{fontSize: '13px', color: 'var(--tpu-gray-text)'}}>
+                                                    Терминал №{pairing.terminal_id}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                            {pairingsStatus === 'success' && pairings.length === 0 && (
+                                <tr>
+                                    <td colSpan={6} style={{textAlign: 'center'}}>
+                                        Заявок по этой конференции нет. Выдайте код в разделе «Конференции».
+                                    </td>
+                                </tr>
+                            )}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
 
@@ -415,6 +577,18 @@ export const AdminSettings = () => {
             {userModal !== undefined && <CreateUserModal user={userModal ?? undefined} onClose={() => setUserModal(undefined)}/>}
             {isRoleModalOpen && <RoleModal role={editingRole} onClose={() => setIsRoleModalOpen(false)}/>}
             {lastIssuedToken && <TerminalTokenModal token={lastIssuedToken} onClose={closeTokenModal}/>}
+            {pairingModal && <PairingApproveModal
+                pairing={pairingModal}
+                printers={printers}
+                terminals={terminals}
+                onClose={() => setPairingModal(null)}
+            />}
+            {conferenceCode && <PairingCodeModal
+                code={conferenceCode.code}
+                title="Код подключения терминалов"
+                hint="Введите этот код на экране подключения терминала вместе с его именем. Заявку нужно подтвердить в разделе «Подключение терминалов»."
+                onClose={() => dispatch(clearConferenceCode())}
+            />}
         </div>
     );
 };

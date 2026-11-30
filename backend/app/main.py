@@ -88,6 +88,10 @@ OPENAPI_TAGS: list[dict[str, Any]] = [
     },
     {"name": "realtime", "description": "Поток событий SSE для панели (счётчик, обновления)."},
     {"name": "terminal", "description": "Терминал самообслуживания: `Authorization: Terminal`."},
+    {
+        "name": "pairing",
+        "description": "Подключение терминалов и агентов печати по одноразовому коду.",
+    },
     {"name": "agent", "description": "Агент печати на ПК терминала: `Authorization: Agent`."},
     {"name": "public", "description": "Публичный профиль по QR с наклейки, без авторизации."},
     {"name": "health", "description": "Проверка работоспособности и доступности БД."},

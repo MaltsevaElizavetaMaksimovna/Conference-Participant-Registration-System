@@ -30,7 +30,8 @@ INVALID_TOKEN_MESSAGE = "Неверный или отсутствующий то
 class CurrentTerminal:
     terminal_id: int
     name: str
-    printer_id: int | None
+    printer_id: int | None = None
+    conference_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -68,7 +69,13 @@ async def get_current_terminal(
         raise _invalid_token()
     row = (
         await session.execute(
-            select(Terminal.id, Terminal.name, Terminal.printer_id, Terminal.is_enabled)
+            select(
+                Terminal.id,
+                Terminal.name,
+                Terminal.printer_id,
+                Terminal.conference_id,
+                Terminal.is_enabled,
+            )
             .where(Terminal.token_hash == hash_token(token))
             .limit(1)
         )
@@ -92,7 +99,12 @@ async def get_current_terminal(
     # «Связь есть» отмечаем и у отключённого терминала: админ видит, что он жив
     if not row.is_enabled:
         raise AppError("terminal_disabled", TERMINAL_DISABLED_MESSAGE, 423)
-    return CurrentTerminal(terminal_id=row.id, name=row.name, printer_id=row.printer_id)
+    return CurrentTerminal(
+        terminal_id=row.id,
+        name=row.name,
+        printer_id=row.printer_id,
+        conference_id=row.conference_id,
+    )
 
 
 async def get_current_agent(

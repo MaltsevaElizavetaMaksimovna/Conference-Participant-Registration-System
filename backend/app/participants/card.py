@@ -1,6 +1,7 @@
 """Карточка участника (B1-12, RG-03): данные, регистрация, пометки, история, события, действия.
 
-Карточка доступна только для участников активной конференции, как и список.
+Карточка доступна по id участника независимо от выбранной конференции: в ней указана
+конференция, к которой участник относится.
 """
 
 from collections.abc import Iterable
@@ -36,14 +37,14 @@ def participant_not_found() -> AppError:
     return AppError("participant_not_found", "Участник не найден", 404)
 
 
-async def find_active(
+async def find_participant(
     session: AsyncSession, participant_id: int, *, for_update: bool = False
-) -> tuple[Participant, str]:
-    """Участник активной конференции и тип бейджа конференции; иначе 404."""
+) -> tuple[Participant, Conference]:
+    """Участник и его конференция; иначе 404."""
     stmt = (
-        select(Participant, Conference.badge_type)
+        select(Participant, Conference)
         .join(Conference, Conference.id == Participant.conference_id)
-        .where(Participant.id == participant_id, Conference.is_active)
+        .where(Participant.id == participant_id)
     )
     if for_update:
         stmt = stmt.with_for_update(of=Participant)
@@ -143,7 +144,7 @@ def _flags(
 async def get_card(
     session: AsyncSession, participant_id: int, staff: CurrentStaff, settings: Settings
 ) -> ParticipantCard:
-    p, badge_type = await find_active(session, participant_id)
+    p, conference = await find_participant(session, participant_id)
     events = await _events(session, p.id)
     history = await _history(session, p.id)
     logins = await _logins(session, (p.reg_user_id, p.foreign_code_by))
@@ -172,6 +173,8 @@ async def get_card(
 
     return ParticipantCard(
         id=p.id,
+        conference_id=conference.id,
+        conference_title=conference.title,
         external_id=p.external_id,
         last_name=p.last_name,
         first_name=p.first_name,
@@ -193,5 +196,7 @@ async def get_card(
         rescan_count=p.rescan_count,
         history=history,
         events=events,
-        actions=card_actions(badge_type, staff, registration, ZoneInfo(settings.timezone)),
+        actions=card_actions(
+            conference.badge_type, staff, registration, ZoneInfo(settings.timezone)
+        ),
     )

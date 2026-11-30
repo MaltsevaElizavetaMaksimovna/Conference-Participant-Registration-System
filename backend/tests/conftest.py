@@ -29,6 +29,7 @@ from app.core.config import Settings
 from app.core.db import get_session, make_engine
 from app.core.security import hash_password
 from app.main import create_app
+from app.models.conference import Conference
 from app.models.device import Printer, Terminal
 from app.models.staff import Role, RolePermission, StaffUser
 from app.terminals.tokens import AGENT_PREFIX, TERMINAL_PREFIX, generate_token, hash_token
@@ -222,6 +223,7 @@ class Devices:
         token: bool = True,
         enabled: bool = True,
         printer: Printer | None = None,
+        conference: Conference | None = None,
         seen_ago_s: float | None = None,
     ) -> tuple[Terminal, str]:
         """(терминал, токен); токен пустой, если `token=False`."""
@@ -231,6 +233,7 @@ class Devices:
             token_hash=hash_token(raw) if token else None,
             is_enabled=enabled,
             printer_id=printer.id if printer else None,
+            conference_id=conference.id if conference else None,
             last_seen_at=None if seen_ago_s is None else _ago(seen_ago_s),
         )
         self._db.add(terminal)

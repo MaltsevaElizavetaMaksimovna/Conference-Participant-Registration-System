@@ -32,7 +32,7 @@ from app.eventlog.notify import notify_participant_updated
 from app.models.participant import BadgeToken, EventLog
 from app.models.printing import PrintJob
 from app.models.staff import StaffUser
-from app.participants.card import find_active
+from app.participants.card import find_participant
 
 
 def not_registered() -> AppError:
@@ -65,7 +65,8 @@ async def register_foreign_code(session: AsyncSession, participant_id: int, user
 
 async def _foreign_code(session: AsyncSession, participant_id: int, user_id: int) -> int:
     # Блокировка строки: два одновременных нажатия выполняются по очереди
-    participant, badge_type = await find_active(session, participant_id, for_update=True)
+    participant, conference = await find_participant(session, participant_id, for_update=True)
+    badge_type = conference.badge_type
     if participant.status == ParticipantStatus.NOT_REGISTERED:
         raise not_registered()
 

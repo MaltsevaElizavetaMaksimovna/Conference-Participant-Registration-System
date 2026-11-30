@@ -47,6 +47,7 @@ async def test_create_and_list(login_as: LoginAs) -> None:
     assert created["is_active"] is False
     assert created["participants_total"] == 0
     assert created["front_template_id"] is None
+    assert created["pairing_code_set"] is False
 
     second = await create(c, title="  Вторая  ", badge_type="none")
     assert second["title"] == "Вторая"
@@ -256,5 +257,8 @@ async def test_active_conference(login_as: LoginAs, anon: httpx.AsyncClient) -> 
         "title": "Активная",
         "date_from": "2026-11-20",
         "date_to": "2026-11-21",
+        "time_from": None,
+        "time_to": None,
+        "venue": None,
         "badge_type": "double",
     }

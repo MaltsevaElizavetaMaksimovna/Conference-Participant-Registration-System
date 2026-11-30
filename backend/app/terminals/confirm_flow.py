@@ -12,10 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.enums import ParticipantStatus, RegSource
 from app.core.errors import AppError
-from app.models.conference import Conference
 from app.models.participant import Participant
 from app.registration import messages, service
 from app.registration.result import RegistrationResult, find_replay, idempotency_scope
+from app.terminals.conference import terminal_conference_id
 from app.terminals.deps import CurrentTerminal
 from app.terminals.scan_id import verify_scan_id
 from app.terminals.schemas import ConfirmOut
@@ -30,12 +30,16 @@ def check_scan_id(
         raise AppError("scan_expired", messages.SCAN_EXPIRED, 409)
 
 
-async def require_active_participant(session: AsyncSession, participant_id: int) -> None:
-    """Участник должен быть в активной конференции: терминал работает только с ней."""
+async def require_terminal_participant(
+    session: AsyncSession, participant_id: int, conference_id: int | None
+) -> None:
+    """Участник должен быть из конференции терминала."""
+    if conference_id is None:
+        raise AppError("participant_not_found", messages.NOT_PAIRED, 404)
     found = await session.scalar(
-        select(Participant.id)
-        .join(Conference, Conference.id == Participant.conference_id)
-        .where(Participant.id == participant_id, Conference.is_active)
+        select(Participant.id).where(
+            Participant.id == participant_id, Participant.conference_id == conference_id
+        )
     )
     if found is None:
         raise AppError("participant_not_found", messages.NOT_FOUND, 404)
@@ -73,7 +77,9 @@ async def confirm(
     result = await find_replay(session, scope, idempotency_key, participant_id)
     if result is None:
         check_scan_id(settings, terminal, participant_id, scan_id)
-        await require_active_participant(session, participant_id)
+        await require_terminal_participant(
+            session, participant_id, await terminal_conference_id(session, terminal)
+        )
         result = await service.register(
             session,
             participant_id,

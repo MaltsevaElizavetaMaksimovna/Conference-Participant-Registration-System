@@ -24,8 +24,10 @@ from app.printing.schemas import (
     HeartbeatIn,
     PrinterAdminOut,
     PrinterIn,
+    PrinterPairingCodeOut,
     PrinterTokenOut,
 )
+from app.terminals import pairing
 from app.terminals.deps import CurrentAgent, get_current_agent
 
 printers_router = APIRouter(tags=["desk"])
@@ -122,6 +124,24 @@ async def admin_printers_update(
 )
 async def admin_printers_token(printer_id: int, session: Session) -> PrinterTokenOut:
     return await service.issue_agent_token(session, printer_id)
+
+
+@admin_router.post(
+    "/{printer_id}/pairing-code",
+    operation_id="admin_printers_pairing_code",
+    summary="Выдать код подключения агента печати",
+    description=(
+        "Разрешение: `devices.manage`. Код показывается **один раз**, живёт 30 минут. "
+        "Агент обменивает его на токен через `POST /api/pairing/agent`; старый токен "
+        "агента при этом перестаёт работать."
+    ),
+    response_model=PrinterPairingCodeOut,
+    dependencies=staff(_ADMIN, write=True),
+    responses=err(401, 403, (404, "`printer_not_found`: принтера нет")),
+)
+async def admin_printers_pairing_code(printer_id: int, session: Session) -> PrinterPairingCodeOut:
+    code, expires_at = await pairing.issue_printer_code(session, printer_id)
+    return PrinterPairingCodeOut(code=code, expires_at=expires_at)
 
 
 @agent_router.get(

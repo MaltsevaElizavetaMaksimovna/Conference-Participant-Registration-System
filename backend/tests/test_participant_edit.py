@@ -29,7 +29,7 @@ async def test_edit_last_name_and_data_changed_flag_and_search(
     flag = next(f for f in flags if f["code"] == "data_changed")
     assert flag["by"] == c.login
 
-    search_r = await c.get("/api/participants", params={"q": "иванов"})
+    search_r = await c.get("/api/participants", params={"conference_id": conf.id, "q": "иванов"})
     assert search_r.status_code == 200, search_r.text
     found_ids = [item["id"] for item in search_r.json()["items"]]
     assert p.id in found_ids
@@ -219,7 +219,7 @@ async def test_edited_participant_has_data_changed_flag_in_list(
     r_patch = await c.patch(f"/api/participants/{p.id}", json={"organization": "ООО После"})
     assert r_patch.status_code == 200, r_patch.text
 
-    r_list = await c.get("/api/participants")
+    r_list = await c.get("/api/participants", params={"conference_id": conf.id})
     assert r_list.status_code == 200, r_list.text
     items = r_list.json()["items"]
     matched = [item for item in items if item["id"] == p.id]

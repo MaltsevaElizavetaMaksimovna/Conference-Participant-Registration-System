@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # Значения совпадают с `app.core.enums.ParticipantStatus`; в API оставлены Literal,
 # чтобы OpenAPI показывал enum строкой и клиент не зависел от python-enum.
@@ -92,6 +92,8 @@ class ParticipantActions(BaseModel):
 
 class ParticipantCard(BaseModel):
     id: int = Field(examples=[17])
+    conference_id: int = Field(description="Конференция участника", examples=[3])
+    conference_title: str = Field(examples=["Конференция «Инновации-2026»"])
     external_id: str | None = Field(
         description="ID из файла/Битрикс; null у добавленных вручную", examples=["B24-1001"]
     )
@@ -177,6 +179,7 @@ class ParticipantUpdateIn(BaseModel):
 
 
 class CheckDuplicatesIn(BaseModel):
+    conference_id: int = Field(description="Конференция, в которой ищем дубли", examples=[3])
     last_name: str = Field(max_length=100, examples=["Иванов"])
     first_name: str = Field(max_length=100, examples=["Пётр"])
 
@@ -196,17 +199,28 @@ class DuplicatesOut(BaseModel):
 
 
 class ParticipantCreateIn(BaseModel):
-    """Добавление участника на месте с немедленной регистрацией (RG-07).
+    """Добавление участника в список конференции.
 
-    Пробелы считаются пустым значением; фамилия и имя обязательны.
+    По умолчанию участник только добавляется (`not_registered`); `register=true` сразу
+    регистрирует его на стойке (нужно разрешение `registration.desk`).
     """
 
+    model_config = ConfigDict(populate_by_name=True)
+
+    conference_id: int = Field(description="Конференция, в которую добавляем", examples=[3])
+    register_now: bool = Field(
+        default=False,
+        alias="register",
+        description="Сразу зарегистрировать на стойке (RG-07); иначе только добавить в список",
+    )
     last_name: str = Field(max_length=100, examples=["Кузнецов"])
     first_name: str = Field(max_length=100, examples=["Алексей"])
     middle_name: str | None = Field(default=None, max_length=100)
     position: str | None = Field(default=None, max_length=200)
     organization: str | None = Field(default=None, max_length=200)
-    with_sticker: bool = Field(default=True, description="Печатать ли наклейку сразу")
+    with_sticker: bool = Field(
+        default=True, description="Печатать ли наклейку сразу (только при `register=true`)"
+    )
 
     @field_validator("last_name")
     @classmethod

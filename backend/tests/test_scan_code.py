@@ -316,9 +316,10 @@ async def test_scan_endpoint_understands_russian_layout(
 
 
 async def test_scan_endpoint_unparsable_code_is_not_found(
-    db_client: httpx.AsyncClient, devices: Devices
+    db_client: httpx.AsyncClient, db: AsyncSession, devices: Devices
 ) -> None:
-    _, token = await devices.terminal()
+    conference = await make_conference(db)
+    _, token = await devices.terminal(conference=conference)
     for raw in ("https://other.example", "!!!", "https://other.example/?id="):
         r = await _scan(db_client, token, raw)
         assert r.status_code == 200, raw

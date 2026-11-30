@@ -14,6 +14,7 @@ from app.models.printing import PrintJob
 from app.terminals.scan_code import RU_TO_US
 
 NOT_FOUND = "Участник не найден. Обратитесь к стойке регистрации"
+NOT_PAIRED = "Терминал не подключён к конференции. Обратитесь к стойке регистрации"
 PRINTING = "Заберите наклейку и подойдите к стойке регистрации за бейджем"
 NO_BADGE = "Вы зарегистрированы. Добро пожаловать на конференцию!"
 STICKER_FAILED = (

@@ -3,6 +3,7 @@ import type {MeOut} from '~/models/api';
 export const settingsTabs = {
     conferences: 'conferences.manage',
     terminals: 'devices.manage',
+    pairings: 'devices.manage',
     users: 'users.manage',
     roles: 'users.manage',
 } as const;

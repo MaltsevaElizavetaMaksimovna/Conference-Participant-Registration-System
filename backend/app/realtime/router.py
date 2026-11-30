@@ -1,6 +1,8 @@
 """Поток событий для панели (SSE, B1-11, RG-04, NF-01)."""
 
-from fastapi import APIRouter, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 
 from app.api.common import err
@@ -21,7 +23,8 @@ SSE_EXAMPLE = (
     operation_id="events_stream",
     summary="Поток событий (SSE)",
     description=(
-        "Разрешение: `participants.view`. `Content-Type: text/event-stream`. События: "
+        "Разрешение: `participants.view`. `conference_id` обязателен: поток отдаёт счётчик "
+        "и обновления только этой конференции. `Content-Type: text/event-stream`. События: "
         "`stats` (`{registered, total}`) — сразу при подключении и после каждой регистрации; "
         "`participant_updated` (`{id, status, flags}`: статус и полный список пометок "
         "участника, по ним обновляйте строку списка); строки `: keep-alive` раз в 15 с. "
@@ -41,10 +44,18 @@ SSE_EXAMPLE = (
     },
     dependencies=staff("participants.view"),
 )
-async def events_stream(request: Request) -> StreamingResponse:
+async def events_stream(
+    request: Request,
+    conference_id: Annotated[int, Query(description="Конференция", examples=[3])],
+) -> StreamingResponse:
     state = request.app.state
     return StreamingResponse(
-        event_stream(state.event_hub, state.sessionmaker, state.settings.sse_keepalive_s),
+        event_stream(
+            state.event_hub,
+            state.sessionmaker,
+            state.settings.sse_keepalive_s,
+            conference_id,
+        ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
