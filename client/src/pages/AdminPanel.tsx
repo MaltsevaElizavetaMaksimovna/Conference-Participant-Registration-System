@@ -20,20 +20,20 @@ export const AdminPanel = () => {
 
 
     const user = useAppSelector(state => state.authReducer.user);
-    const {participants, listStatus, filters, stats} = useAppSelector(state => state.adminReducer);
+    const {participants, listStatus, filters, stats, listTotal} = useAppSelector(state => state.adminReducer);
 
-    const selectedParticipant = useAppSelector(state => state.adminReducer.selected);
+    const selectedId = useAppSelector(state => state.adminReducer.selectedId);
     const actionStatus = useAppSelector(state => state.adminReducer.actionStatus);
     const {active: activeConference} = useAppSelector(state => state.conferenceReducer)
 
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
-    // useEffect(() => {
-    //     if (activeConference) {
-    //         dispatch(fetchParticipants());
-    //         dispatch(fetchParticipantsStats());
-    //     }
-    // }, [dispatch, activeConference, filters]);
+    useEffect(() => {
+        if (activeConference) {
+            dispatch(fetchParticipants());
+            dispatch(fetchParticipantsStats());
+        }
+    }, [dispatch, activeConference, filters]);
 
     const handleLogout = async () => {
         await dispatch(logout());
@@ -141,7 +141,7 @@ export const AdminPanel = () => {
                         {listStatus === 'success' && displayedParticipants.map(p => (
                             <tr
                                 key={p.id}
-                                onClick={() => dispatch(setSelected(p as any))}
+                                onClick={() => dispatch(setSelected(p.id))}
                                 style={{cursor: 'pointer'}}
                                 className="table_row_hover"
                             >
@@ -171,7 +171,7 @@ export const AdminPanel = () => {
                 </div>
             </main>
 
-            {selectedParticipant && <ParticipantCardModal/>}
+        {selectedId && <ParticipantCardModal/>}
             {isAddModalOpen && <AddParticipantModal onClose={() => setIsAddModalOpen(false)}/>}
         </>
     );

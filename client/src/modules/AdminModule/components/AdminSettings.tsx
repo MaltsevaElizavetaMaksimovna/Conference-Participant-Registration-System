@@ -36,13 +36,13 @@ export const AdminSettings = () => {
     const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
     const [editingRole, setEditingRole] = useState<RoleOut | null>(null);
 
-    // useEffect(() => {
-    //     dispatch(fetchConferences({ limit: 100, offset: 0 }));
-    //     dispatch(fetchTerminals());
-    //     dispatch(fetchPrinters());
-    //     dispatch(fetchUsers());
-    //     dispatch(fetchRoles());
-    // }, [dispatch]);
+    useEffect(() => {
+        dispatch(fetchConferences({ limit: 100, offset: 0 }));
+        dispatch(fetchTerminals());
+        dispatch(fetchPrinters());
+        dispatch(fetchUsers());
+        dispatch(fetchRoles());
+    }, [dispatch]);
 
     const handleActivateConference = (id: number) => {
         if (window.confirm('Сделать эту конференцию активной? Терминалы переключатся на неё.')) {

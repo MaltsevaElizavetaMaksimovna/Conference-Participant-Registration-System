@@ -1,18 +1,22 @@
-import {ConfirmFrame, LoadingFrame, PrintingFrame, ScanFrame} from "~/modules/ScanModule";
+import {ConfirmFrame, DisabledFrame, LoadingFrame, PrintingFrame, ScanFrame} from "~/modules/ScanModule";
 import {useAppDispatch, useAppSelector} from "~/hooks/redux";
 import {useEffect} from "react";
 import { terminalMounted} from "~/store/reducers/TerminalSlice";
 import {SuccessFrame} from "~/modules/ScanModule/components/SuccessFrame";
 import {ErrorFrame} from "~/modules/ScanModule/components/ErrorFrame";
 import {OfflineFrame} from "~/modules/ScanModule/components/OfflineFrame";
-import {DisabledFrame} from "~/modules/ScanModule/components/DisabledFrame";
+import {fetchActiveConference} from "~/store/reducers/ConferenceSlice";
 
 
 export const UserPanel = () => {
     const dispatch = useAppDispatch();
     const {connection, screen} = useAppSelector(state => state.terminalReducer);
+    const {activeStatus} = useAppSelector(state => state.conferenceReducer)
     useEffect(() => {
         dispatch(terminalMounted())
+        if (activeStatus === 'idle') {
+            dispatch(fetchActiveConference());
+        }
     }, [dispatch])
 
     const renderContent = () => {
