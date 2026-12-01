@@ -119,7 +119,8 @@ python3 -B /opt/regsys-updater/update.py --config /etc/regsys/update.json --adop
 ```
 
 7. Укажите в `/etc/regsys/update.json` окно обслуживания с полями
-   `timezone`, `start`, `end`. Сохраните настроенный открытый ключ и почту.
+   `timezone`, `start`, `end` или задайте `maintenance: {"mode":"immediate"}`
+   для установки сразу после обнаружения. Сохраните настроенный открытый ключ и почту.
    Проверьте команду с `--check`, затем включите
    `systemctl enable --now regsys-update.timer`.
 
@@ -132,5 +133,5 @@ python3 -B /opt/regsys-updater/update.py --config /etc/regsys/update.json --adop
 Для релиза с миграцией задайте в **Server release** точную установленную
 ревизию в `migration_from` и ревизию нового образа в `migration_to`. Подпишите
 пакет. Автообновлятор проверит исходную схему, сделает резервную копию и
-применит миграцию в окно обслуживания. Изменения сети и томов по-прежнему
+применит миграцию в окно обслуживания или сразу в режиме `immediate`. Изменения сети и томов по-прежнему
 требуют доступа администратора ВМ.

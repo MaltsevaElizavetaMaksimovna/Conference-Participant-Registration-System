@@ -170,8 +170,6 @@ def release_migration(directory, settings):
         return None
     if not settings.get("release_public_key"):
         raise UpdateError("Database migrations require a trusted release signing key")
-    if settings.get("maintenance") == {"mode": "immediate"}:
-        raise UpdateError("Database migrations require a scheduled maintenance window")
     return validate_migration(declaration)
 
 

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 from urllib.request import Request
 
 import update as updater
@@ -93,6 +94,33 @@ class ReleaseTests(unittest.TestCase):
         self.assertIsNone(next_request.get_header("Authorization"))
         with self.assertRaises(ValueError):
             redirect.redirect_request(request, None, 302, "Found", {}, "https://example.org/file")
+
+    def test_expired_asset_redirect_uses_public_download_and_checks_digest(self):
+        service = GitHubRelease("team/project", token="test-token")
+        data = b"archive bytes"
+        url = f"https://github.com/team/project/releases/download/v1.1.0/{ASSET}"
+        asset = {
+            "id": 1,
+            "name": ASSET,
+            "browser_download_url": url,
+            "size": len(data),
+            "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
+        }
+        error = HTTPError("https://api.github.com/", 618, "Expired", {}, None)
+        with (
+            tempfile.TemporaryDirectory() as work,
+            patch.object(service, "request", side_effect=error),
+            patch.object(service.opener, "open", side_effect=[io.BytesIO(data), io.BytesIO(b"x" * len(data))]) as open_url,
+        ):
+            target = Path(work) / "archive"
+            service.download(asset, target)
+            self.assertEqual(target.read_bytes(), data)
+            self.assertTrue(open_url.call_args.args[0].startswith(url + "?"))
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                service.download(asset, target.with_name("corrupt"))
+            with self.assertRaises(HTTPError):
+                service.download(asset | {"browser_download_url": url + "?bad"}, target.with_name("untrusted"))
+            self.assertEqual(open_url.call_count, 2)
 
     def test_archive_round_trip_and_image_names(self):
         with tempfile.TemporaryDirectory() as work:

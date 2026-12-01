@@ -28,18 +28,16 @@ class MigrationTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_migration(invalid)
 
-    def test_migrations_require_a_signed_release_inside_a_scheduled_window(self):
+    def test_migrations_require_a_signed_release_even_in_immediate_mode(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "release.json").write_text(json.dumps({"migration": DECLARATION}))
+            settings = {"maintenance": {"mode": "immediate"}}
             with self.assertRaisesRegex(UpdateError, "signing key"):
-                update.release_migration(root, {})
-            with self.assertRaisesRegex(UpdateError, "scheduled maintenance"):
-                update.release_migration(
-                    root, {"release_public_key": "test-key", "maintenance": {"mode": "immediate"}}
-                )
+                update.release_migration(root, settings)
             self.assertEqual(
-                update.release_migration(root, {"release_public_key": "test-key"}), ("0001", "0002")
+                update.release_migration(root, settings | {"release_public_key": "test-key"}),
+                ("0001", "0002"),
             )
 
     def test_recovery_swaps_the_checkpoint_once_and_checks_its_revision(self):

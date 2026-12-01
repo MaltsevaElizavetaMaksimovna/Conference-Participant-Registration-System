@@ -3,6 +3,8 @@
 import hashlib
 import json
 import re
+from time import time_ns
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -26,6 +28,7 @@ class GitHubRelease:
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository, re.ASCII):
             raise ValueError("Invalid release repository")
         self.base = f"https://api.github.com/repos/{repository}/releases"
+        self.download_base = f"https://github.com/{repository}/releases/download"
         self.token = token
         self.opener = build_opener(GitHubRedirect())
 
@@ -91,10 +94,7 @@ class GitHubRelease:
     def download(self, asset, target):
         digest = hashlib.sha256()
         received = 0
-        with (
-            self.request(f"/assets/{asset['id']}", "application/octet-stream") as response,
-            target.open("xb") as output,
-        ):
+        with self.open_asset(asset) as response, target.open("xb") as output:
             while chunk := response.read(1024 * 1024):
                 received += len(chunk)
                 if received > asset["size"]:
@@ -103,3 +103,17 @@ class GitHubRelease:
                 output.write(chunk)
         if received != asset["size"] or f"sha256:{digest.hexdigest()}" != asset["digest"]:
             raise ValueError("Release download failed its SHA-256 or size check")
+
+    def open_asset(self, asset):
+        try:
+            return self.request(f"/assets/{asset['id']}", "application/octet-stream")
+        except HTTPError as error:
+            url = asset.get("browser_download_url", "")
+            name = asset.get("name")
+            prefix = re.escape(self.download_base)
+            if error.code != 618 or name not in (ASSET, SIGNATURE) or not re.fullmatch(
+                rf"{prefix}/v[0-9]+\.[0-9]+\.[0-9]+/{re.escape(name)}", url
+            ):
+                raise
+            error.close()
+            return self.opener.open(f"{url}?regsys={time_ns()}", timeout=30)
