@@ -15,21 +15,23 @@ def main():
         raise SystemExit("This test only runs in the disposable regsys-backup-ci project")
     compose = Compose.__new__(Compose)
     compose.command = ["docker", "compose"]
+    source_revision = "0002"
+    target_revision = "0003"
     compose.stop_writers()
     compose.call(
         "prepare old schema",
         "run", "-T", "--rm", "--no-deps", "api", "python", "-m", "alembic",
-        "downgrade", "0001",
+        "downgrade", source_revision,
     )
     count = conference_count(compose)
     assert int(count) > 0
-    migration = Migration("v0.0.1", "0001", "0002")
+    migration = Migration("v0.0.1", source_revision, target_revision)
     migration.snapshot(compose)
     migration.migrate(compose)
-    assert compose.revisions() == {"0002"}
+    assert compose.revisions() == {target_revision}
     migration.restore(compose)
     migration.restore(compose)
-    assert compose.revisions() == {"0001"}
+    assert compose.revisions() == {source_revision}
     assert conference_count(compose) == count
     print("Alembic transition and repeated database rollback passed")
 
