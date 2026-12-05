@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base
 from app.models.base import ZERO, created_at, fk
 
-MailStatus = Literal["pending", "accepted", "failed"]
+MailStatus = Literal["pending", "accepted", "failed", "skipped"]
 
 
 class ParticipantSignup(Base):

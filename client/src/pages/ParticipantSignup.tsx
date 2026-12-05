@@ -13,7 +13,7 @@ type Conference = {
 
 type Invitation = {
     qr_png_base64: string;
-    mail_status: 'pending' | 'accepted' | 'failed';
+    mail_status: 'pending' | 'accepted' | 'failed' | 'skipped';
 };
 
 class SignupError extends Error {
@@ -49,6 +49,7 @@ const invitationMail = {
     pending: 'Письмо с копией QR-кода готовится к отправке.',
     accepted: 'Письмо с копией QR-кода отправлено.',
     failed: 'Письмо отправить не удалось. Скачайте QR-код сейчас.',
+    skipped: 'Подтверждение доступно на этой странице. Скачайте QR-код сейчас.',
 };
 
 export function ParticipantSignup() {

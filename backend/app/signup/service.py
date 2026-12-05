@@ -9,7 +9,7 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.conference import Conference
 from app.models.participant import Participant
-from app.models.signup import ParticipantSignup
+from app.models.signup import MailStatus, ParticipantSignup
 from app.participants.service import compute_search_norm
 from app.signup.invitation import invitation_png, new_token
 from app.signup.schemas import SignupConferenceOut, SignupIn, SignupOut
@@ -49,6 +49,7 @@ async def create_signup(
             409,
         )
 
+    mail_status: MailStatus = "pending" if settings.signup_mail_ready else "skipped"
     async with session.begin_nested() as savepoint:
         participant = Participant(
             conference_id=conference_id,
@@ -72,6 +73,7 @@ async def create_signup(
                 request_digest=digest,
                 token=token,
                 consent_text=settings.signup_consent_text,
+                mail_status=mail_status,
             )
             .on_conflict_do_nothing()
             .returning(ParticipantSignup.participant_id)
@@ -86,7 +88,7 @@ async def create_signup(
         raise _duplicate()
 
     await session.commit()
-    return SignupOut(qr_png_base64=_encode_qr(token), mail_status="pending")
+    return SignupOut(qr_png_base64=_encode_qr(token), mail_status=mail_status)
 
 
 async def _retry(
@@ -120,6 +122,6 @@ def _closed() -> AppError:
 def _duplicate() -> AppError:
     return AppError(
         "signup_duplicate",
-        "Не удалось создать заявку. Если вы уже записались, проверьте почту.",
+        "Не удалось создать заявку. Если вы уже записались, используйте полученный QR-код.",
         409,
     )

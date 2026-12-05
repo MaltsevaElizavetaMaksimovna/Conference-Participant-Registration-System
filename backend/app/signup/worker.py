@@ -25,7 +25,7 @@ class SignupMailWorker:
         self.task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
-        if self.settings.signup_ready and self.task is None:
+        if self.settings.signup_mail_ready and self.task is None:
             self.stopping.clear()
             self.task = asyncio.create_task(self.run())
 

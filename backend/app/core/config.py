@@ -136,9 +136,12 @@ class Settings(BaseSettings):
 
     @property
     def signup_ready(self) -> bool:
+        return bool(self.signup_consent_text.strip())
+
+    @property
+    def signup_mail_ready(self) -> bool:
         return bool(
-            self.signup_consent_text.strip()
-            and self.signup_smtp_host.strip()
+            self.signup_smtp_host.strip()
             and self.signup_mail_from.strip()
             and bool(self.signup_smtp_user) == bool(self.signup_smtp_password.get_secret_value())
         )

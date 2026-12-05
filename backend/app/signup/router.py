@@ -72,7 +72,7 @@ async def signup_settings_get(
     tags=["admin: conferences"],
     operation_id="signup_settings_put",
     dependencies=staff("conferences.manage", write=True),
-    responses=err(401, 403, 404, (409, "Отправка приглашений не настроена")),
+    responses=err(401, 403, 404, (409, "Текст согласия на обработку данных не настроен")),
 )
 async def signup_settings_put(
     conference_id: int,
@@ -86,7 +86,7 @@ async def signup_settings_put(
     if body.enabled and not request.app.state.settings.signup_ready:
         raise AppError(
             "signup_not_configured",
-            "На сервере нужно настроить отправку приглашений и текст обработки данных",
+            "На сервере нужно задать текст согласия на обработку персональных данных",
             409,
         )
     conference.signup_enabled = body.enabled

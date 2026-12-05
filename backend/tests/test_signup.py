@@ -49,6 +49,33 @@ def _form(revision: str = "0" * 64) -> dict[str, str | bool]:
     }
 
 
+async def test_signup_without_smtp(
+    admin_client: httpx.AsyncClient, db: AsyncSession, settings: Settings
+) -> None:
+    conference = await make_conference(db)
+    await db.commit()
+    url = f"/api/public/signup/{conference.id}"
+    settings_url = f"/api/admin/conferences/{conference.id}/signup"
+    headers = {"X-Requested-With": "rs"}
+    settings.signup_smtp_host = ""
+    settings.signup_consent_text = ""
+    update = await admin_client.put(settings_url, json={"enabled": True}, headers=headers)
+    assert update.status_code == 409
+
+    settings.signup_consent_text = "Согласие для тестовой конференции"
+    update = await admin_client.put(settings_url, json={"enabled": True}, headers=headers)
+    assert update.status_code == 200
+    info = await admin_client.get(url)
+    assert info.status_code == 200
+    form = _form(info.json()["consent_revision"])
+    response = await admin_client.post(url, json=form)
+    assert response.status_code == 200
+    assert b64decode(response.json()["qr_png_base64"]).startswith(b"\x89PNG")
+    assert response.json()["mail_status"] == "skipped"
+    assert (await db.scalars(select(ParticipantSignup))).one().mail_status == "skipped"
+    assert (await admin_client.post(url, json=form)).json() == response.json()
+
+
 async def test_signup_to_terminal_and_mail(
     admin_client: httpx.AsyncClient,
     db: AsyncSession,
