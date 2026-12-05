@@ -33,6 +33,13 @@ services:
       RS_PHOTO_DIR: /home/app/photos
       RS_BACKUP_DIR: /home/app/backups
       RS_TIMEZONE: ${RS_TIMEZONE:-Asia/Tomsk}
+      RS_SIGNUP_CONSENT_TEXT: ${RS_SIGNUP_CONSENT_TEXT:-}
+      RS_SIGNUP_MAIL_FROM: ${RS_SIGNUP_MAIL_FROM:-}
+      RS_SIGNUP_SMTP_HOST: ${RS_SIGNUP_SMTP_HOST:-}
+      RS_SIGNUP_SMTP_PORT: ${RS_SIGNUP_SMTP_PORT:-587}
+      RS_SIGNUP_SMTP_TLS: ${RS_SIGNUP_SMTP_TLS:-starttls}
+      RS_SIGNUP_SMTP_USER: ${RS_SIGNUP_SMTP_USER:-}
+      RS_SIGNUP_SMTP_PASSWORD: ${RS_SIGNUP_SMTP_PASSWORD:-}
     command:
       - uvicorn
       - app.main:app

@@ -27,6 +27,14 @@ https://{$RS_PUBLIC_HOST} {
 
 	import regsys_security_headers
 
+	@signup_post {
+		method POST
+		path /api/public/signup/*
+	}
+	request_body @signup_post {
+		max_size 16KiB
+	}
+
 	@api path /api /api/* /health
 	handle @api {
 		reverse_proxy api:8000

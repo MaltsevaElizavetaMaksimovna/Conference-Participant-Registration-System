@@ -3,6 +3,7 @@ import {BrowserRouter, Route, Routes} from "react-router";
 import {Provider} from "react-redux";
 import {UserPanel} from "./pages/UserPanel";
 import {PublicProfile} from "./pages/PublicProfile";
+import {ParticipantSignup} from "./pages/ParticipantSignup";
 import {AdminPanel} from "./pages/AdminPanel";
 import {store} from "./store/store";
 import "./styles/app.css"
@@ -18,6 +19,7 @@ createRoot(document.getElementById("root")!).render(
             <Routes>
                 <Route index element={<UserPanel/>}></Route>
                 <Route path="p/:token" element={<PublicProfile/>}/>
+                <Route path="register/:conferenceId" element={<ParticipantSignup/>}/>
                 <Route path='login' element={<LoginPanel/>}></Route>
                 <Route path='admin' element={<RequireAuth/>}>
                     <Route element={<AdminLayout/>}>
