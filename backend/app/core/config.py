@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_SECRET_KEY = "dev-secret-change-me"
@@ -79,6 +79,16 @@ class Settings(BaseSettings):
     # Подключение устройств по коду: лимит попыток с одного IP (заявки терминалов и агентов)
     pairing_rate_limit: int = 30
     pairing_rate_window_s: int = 60
+    signup_ip_rate_limit: int = Field(default=30, gt=0)
+    signup_email_rate_limit: int = Field(default=8, gt=0)
+    signup_rate_window_s: int = Field(default=60, gt=0)
+    signup_consent_text: str = ""
+    signup_smtp_host: str = ""
+    signup_smtp_port: int = Field(default=587, ge=1, le=65535)
+    signup_smtp_tls: Literal["starttls", "implicit"] = "starttls"
+    signup_smtp_user: str = ""
+    signup_smtp_password: SecretStr = SecretStr("")
+    signup_mail_from: str = ""
     # Шаблоны наклеек (B2-07): элемент ближе N мм к краю — предупреждение (принтер обрезает край)
     template_safe_margin_mm: float = 3
 
@@ -123,6 +133,15 @@ class Settings(BaseSettings):
         if self.env == "prod" and self.secret_key == DEFAULT_SECRET_KEY:
             raise ValueError("RS_SECRET_KEY должен быть задан в prod")
         return self
+
+    @property
+    def signup_ready(self) -> bool:
+        return bool(
+            self.signup_consent_text.strip()
+            and self.signup_smtp_host.strip()
+            and self.signup_mail_from.strip()
+            and bool(self.signup_smtp_user) == bool(self.signup_smtp_password.get_secret_value())
+        )
 
 
 @lru_cache

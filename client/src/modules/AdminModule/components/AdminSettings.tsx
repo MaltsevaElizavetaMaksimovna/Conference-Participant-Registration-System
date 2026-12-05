@@ -32,6 +32,7 @@ import {PairingApproveModal} from "~/modules/AdminModule/components/modals/Pairi
 import {settingsTabs, type SettingsTab} from './staffNavigation';
 import {TemplateEditor} from './templates/TemplateEditor';
 import {PrinterSettings} from './PrinterSettings';
+import {SignupSettingsDialog} from './SignupSettingsDialog';
 
 const pairingStatusLabel: Record<TerminalPairingAdminOut['status'], string> = {
     pending: 'Ожидает',
@@ -68,6 +69,7 @@ export const AdminSettings = () => {
     } = useAppSelector(state => state.settingsReducer);
 
     const [conferenceModal, setConferenceModal] = useState<ConferenceOut | null>();
+    const [signupConference, setSignupConference] = useState<ConferenceOut | null>(null);
     const [terminalModal, setTerminalModal] = useState<TerminalOut | null>();
     const [printerModal, setPrinterModal] = useState<PrinterAdminOut | null>();
     const [userModal, setUserModal] = useState<UserOut | null>();
@@ -266,6 +268,9 @@ export const AdminSettings = () => {
                                                 </button>
                                             )}
                                             <Link className="icon_btn" to={`?templates=${c.id}`}>Шаблоны</Link>
+                                            <button className="icon_btn" onClick={() => setSignupConference(c)}>
+                                                Онлайн-запись
+                                            </button>
                                             <button className="icon_btn" onClick={() => setConferenceModal(c)}>Изменить</button>
                                         </div>
                                     </td>
@@ -570,6 +575,11 @@ export const AdminSettings = () => {
 
             {conferenceModal !== undefined && <CreateConferenceModal conference={conferenceModal ?? undefined}
                 onClose={() => setConferenceModal(undefined)}/>}
+            {signupConference && <SignupSettingsDialog
+                key={signupConference.id}
+                conference={signupConference}
+                onClose={() => setSignupConference(null)}
+            />}
             {terminalModal !== undefined && <CreateTerminalModal terminal={terminalModal ?? undefined}
                 onClose={() => setTerminalModal(undefined)}/>}
             {printerModal !== undefined && <CreatePrinterModal printer={printerModal ?? undefined}

@@ -32,6 +32,8 @@ PUBLIC_OPERATIONS: set[tuple[str, str]] = {
     ("POST", "/api/auth/login"),
     ("GET", "/api/public/profile/{token}"),
     ("GET", "/api/public/profile/{token}/photo"),
+    ("GET", "/api/public/signup/{conference_id}"),
+    ("POST", "/api/public/signup/{conference_id}"),
     # pairing устройств по одноразовому коду — без сессии сотрудника
     ("POST", "/api/pairing/terminal"),
     ("POST", "/api/pairing/terminal/status"),
@@ -76,7 +78,6 @@ def test_matrix_covers_the_expected_operations() -> None:
     methods_paths = {(m, p) for m, p, _ in _operations()}
     staff = {(m, p) for m, p, op in _operations() if _staff_scopes(op) is not None}
     assert len(staff) >= 40, "в матрицу попало подозрительно мало операций"
-    # логин и публичный профиль — единственные открытые операции
     unauthenticated = {(m, p) for m, p, op in _operations() if not op.get("security")}
     assert unauthenticated == PUBLIC_OPERATIONS
     assert len(methods_paths) == len(_operations())

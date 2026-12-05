@@ -37,6 +37,8 @@ CONTRACT: set[tuple[str, str]] = {
     ("POST", "/api/admin/conferences"),
     ("GET", "/api/admin/conferences/{}"),
     ("PUT", "/api/admin/conferences/{}"),
+    ("GET", "/api/admin/conferences/{}/signup"),
+    ("PUT", "/api/admin/conferences/{}/signup"),
     ("POST", "/api/admin/conferences/{}/activate"),
     ("GET", "/api/admin/conferences/{}/bitrix-settings"),
     ("PUT", "/api/admin/conferences/{}/bitrix-settings"),
@@ -109,6 +111,8 @@ CONTRACT: set[tuple[str, str]] = {
     ("GET", "/api/printers"),
     ("GET", "/api/public/profile/{}"),
     ("GET", "/api/public/profile/{}/photo"),
+    ("GET", "/api/public/signup/{}"),
+    ("POST", "/api/public/signup/{}"),
     ("POST", "/api/terminal/confirm"),
     ("GET", "/api/terminal/ping"),
     ("GET", "/api/terminal/print-jobs/{}"),
@@ -195,6 +199,10 @@ REAL: set[tuple[str, str]] = {
     ("POST", "/api/pairing/terminal"),
     ("POST", "/api/pairing/terminal/status"),
     ("POST", "/api/pairing/agent"),
+    ("GET", "/api/admin/conferences/{}/signup"),
+    ("PUT", "/api/admin/conferences/{}/signup"),
+    ("GET", "/api/public/signup/{}"),
+    ("POST", "/api/public/signup/{}"),
 }
 
 
@@ -256,7 +264,7 @@ async def test_openapi_has_all_contract_paths(client: httpx.AsyncClient) -> None
         "missing": sorted(CONTRACT - set(ops)),
         "extra": sorted(set(ops) - CONTRACT),
     }
-    assert len(CONTRACT) == 81
+    assert len(CONTRACT) == 85
 
 
 async def test_every_operation_is_tagged_and_named(client: httpx.AsyncClient) -> None:

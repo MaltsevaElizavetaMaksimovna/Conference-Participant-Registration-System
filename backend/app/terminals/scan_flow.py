@@ -15,8 +15,10 @@ from app.core.enums import EventType, ParticipantStatus
 from app.core.text import full_name
 from app.models.conference import Conference
 from app.models.participant import EventLog, Participant
+from app.models.signup import ParticipantSignup
 from app.registration import messages
 from app.registration.rescan import record_rescan
+from app.signup.invitation import PREFIX
 from app.terminals.conference import terminal_conference_id
 from app.terminals.deps import CurrentTerminal
 from app.terminals.scan_code import extract_invite_id, is_badge_link, normalize_scan
@@ -47,9 +49,24 @@ async def scan(
         )
     ).first()
     normalized = normalize_scan(raw)
+    local_invitation = normalized.lower().startswith(PREFIX)
 
     row = None
-    if conference is not None and not is_badge_link(normalized, settings.public_base_url):
+    if conference is not None and local_invitation:
+        token = normalized[len(PREFIX) :].lower()
+        if len(token) == 48:
+            row = (
+                await session.execute(
+                    select(*_SCAN_COLUMNS)
+                    .join(ParticipantSignup, ParticipantSignup.participant_id == Participant.id)
+                    .where(
+                        Participant.conference_id == conference.id,
+                        ParticipantSignup.conference_id == conference.id,
+                        ParticipantSignup.token == token,
+                    )
+                )
+            ).first()
+    elif conference is not None and not is_badge_link(normalized, settings.public_base_url):
         # Регулярка конференции главнее общей из настроек
         pattern = conference.invite_id_regex or settings.invite_id_regex or None
         invite_id = extract_invite_id(normalized, pattern)
@@ -63,8 +80,12 @@ async def scan(
                 conference_id=conference.id if conference else None,
                 type=EventType.SCAN_NOT_FOUND,
                 terminal_id=terminal.terminal_id,
-                raw_code=raw[:_RAW_CODE_MAX],
-                payload={} if normalized == raw else {"normalized": normalized[:_RAW_CODE_MAX]},
+                raw_code=PREFIX if local_invitation else raw[:_RAW_CODE_MAX],
+                payload=(
+                    {}
+                    if local_invitation or normalized == raw
+                    else {"normalized": normalized[:_RAW_CODE_MAX]}
+                ),
             )
         )
         await session.commit()

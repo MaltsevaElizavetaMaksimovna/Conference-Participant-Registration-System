@@ -1,0 +1,42 @@
+.signup-settings {
+    width: min(calc(100% - 32px), 480px);
+    max-height: calc(100% - 32px);
+    margin: auto;
+    padding: 24px;
+    border: 1px solid var(--tpu-border);
+    border-radius: var(--radius);
+    color: var(--tpu-dark);
+    background: var(--tpu-white);
+    overflow-wrap: anywhere;
+}
+
+.signup-settings::backdrop {
+    background: rgb(0 0 0 / 45%);
+}
+
+.signup-settings > p,
+.signup-settings__link {
+    margin-bottom: 12px;
+}
+
+.signup-settings__link {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.signup-settings__link a {
+    color: var(--tpu-green-hover);
+}
+
+.signup-settings__error {
+    margin-top: 12px;
+    color: #a32020;
+}
+
+.signup-settings__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+}

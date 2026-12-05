@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import health
 from app.auth.router import router as auth_router
+from app.badges.ratelimit import PublicRateLimiter
 from app.badges.router import router as badges_router
 from app.conferences.router import active_router as active_conference_router
 from app.conferences.router import router as conferences_router
@@ -25,6 +26,8 @@ from app.realtime.hub import EventHub, psycopg_conninfo
 from app.realtime.router import router as realtime_router
 from app.registration.router import router as registration_router
 from app.roles.router import router as roles_router
+from app.signup.router import router as signup_router
+from app.signup.worker import SignupMailWorker
 from app.templates.router import fields_router as template_fields_router
 from app.templates.router import router as templates_router
 from app.terminals.router import router as terminals_router
@@ -94,6 +97,7 @@ OPENAPI_TAGS: list[dict[str, Any]] = [
     },
     {"name": "agent", "description": "Агент печати на ПК терминала: `Authorization: Agent`."},
     {"name": "public", "description": "Публичный профиль по QR с наклейки, без авторизации."},
+    {"name": "signup", "description": "Публичная запись и получение QR-приглашения."},
     {"name": "health", "description": "Проверка работоспособности и доступности БД."},
     {
         "name": "stub",
@@ -142,7 +146,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.print_sweeper.start()
+        app.state.signup_mail_worker.start()
         yield
+        await app.state.signup_mail_worker.stop()
         await app.state.print_sweeper.stop()
         await app.state.event_hub.stop()
         await app.state.photo_worker.stop()
@@ -161,6 +167,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.event_hub = EventHub(psycopg_conninfo(settings.database_url), app.state.sessionmaker)
     app.state.print_sweeper = PrintSweeper(app.state.sessionmaker, settings)
     app.state.photo_worker = PhotoWorker(app.state.sessionmaker, lambda: app.state.settings)
+    app.state.signup_mail_worker = SignupMailWorker(app.state.sessionmaker, settings)
+    app.state.signup_ip_limiter = PublicRateLimiter(
+        settings.signup_ip_rate_limit, settings.signup_rate_window_s
+    )
+    app.state.signup_email_limiter = PublicRateLimiter(
+        settings.signup_email_rate_limit, settings.signup_rate_window_s
+    )
 
     register_error_handlers(app)
     app.add_middleware(
@@ -189,6 +202,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         template_fields_router,
         terminals_router,
         badges_router,
+        signup_router,
     ):
         api.include_router(r)
     app.include_router(api)

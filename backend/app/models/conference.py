@@ -37,6 +37,7 @@ class Conference(Base):
     venue: Mapped[str | None]
     badge_type: Mapped[str]
     is_active: Mapped[bool] = mapped_column(server_default=FALSE)
+    signup_enabled: Mapped[bool] = mapped_column(server_default=FALSE)
     pairing_code_hash: Mapped[str | None]
     pairing_code_created_at: Mapped[datetime | None]
     # Регулярка для извлечения ID из ссылки приглашения; NULL — глобальное значение (В-04)
