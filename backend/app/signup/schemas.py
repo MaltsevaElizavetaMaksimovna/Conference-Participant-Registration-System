@@ -71,3 +71,21 @@ class SignupOut(BaseModel):
 
 class SignupSettings(BaseModel):
     enabled: bool
+    consent_text: str | None = None
+
+
+class SignupSettingsUpdate(SignupSettings):
+    consent_text: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+        | None
+    ) = None
+
+    @field_validator("consent_text")
+    @classmethod
+    def clean_consent_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.replace("\r\n", "\n").replace("\r", "\n")
+        if any((ord(char) < 32 and char not in "\n\t") or ord(char) == 127 for char in value):
+            raise ValueError("Уберите управляющие символы")
+        return value

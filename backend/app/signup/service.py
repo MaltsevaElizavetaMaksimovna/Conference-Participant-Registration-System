@@ -15,19 +15,27 @@ from app.signup.invitation import invitation_png, new_token
 from app.signup.schemas import SignupConferenceOut, SignupIn, SignupOut
 
 
+def consent_text_for(conference: Conference, settings: Settings) -> str | None:
+    fallback = settings.signup_consent_text
+    return conference.signup_consent_text or (fallback if fallback.strip() else None)
+
+
 async def conference_info(
     session: AsyncSession, conference_id: int, settings: Settings
 ) -> SignupConferenceOut:
     conference = await session.get(Conference, conference_id)
-    if conference is None or not conference.signup_enabled or not settings.signup_ready:
+    if conference is None or not conference.signup_enabled:
+        raise _closed()
+    consent_text = consent_text_for(conference, settings)
+    if consent_text is None:
         raise _closed()
     return SignupConferenceOut(
         title=conference.title,
         date_from=conference.date_from,
         date_to=conference.date_to,
         venue=conference.venue,
-        consent_text=settings.signup_consent_text,
-        consent_revision=_consent_revision(settings),
+        consent_text=consent_text,
+        consent_revision=_consent_revision(consent_text),
     )
 
 
@@ -40,9 +48,12 @@ async def create_signup(
         return previous
 
     conference = await session.get(Conference, conference_id, with_for_update={"read": True})
-    if conference is None or not conference.signup_enabled or not settings.signup_ready:
+    if conference is None or not conference.signup_enabled:
         raise _closed()
-    if body.consent_revision != _consent_revision(settings):
+    consent_text = consent_text_for(conference, settings)
+    if consent_text is None:
+        raise _closed()
+    if body.consent_revision != _consent_revision(consent_text):
         raise AppError(
             "signup_consent_changed",
             "Текст согласия изменился. Обновите страницу и прочитайте его перед отправкой.",
@@ -72,7 +83,7 @@ async def create_signup(
                 request_id=body.request_id,
                 request_digest=digest,
                 token=token,
-                consent_text=settings.signup_consent_text,
+                consent_text=consent_text,
                 mail_status=mail_status,
             )
             .on_conflict_do_nothing()
@@ -111,8 +122,8 @@ def _encode_qr(token: str) -> str:
     return b64encode(invitation_png(token)).decode("ascii")
 
 
-def _consent_revision(settings: Settings) -> str:
-    return sha256(settings.signup_consent_text.encode()).hexdigest()
+def _consent_revision(consent_text: str) -> str:
+    return sha256(consent_text.encode()).hexdigest()
 
 
 def _closed() -> AppError:

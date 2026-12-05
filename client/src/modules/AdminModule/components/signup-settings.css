@@ -30,6 +30,30 @@
     color: var(--tpu-green-hover);
 }
 
+.signup-settings__consent {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.signup-settings__consent textarea {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid var(--tpu-border);
+    border-radius: var(--radius);
+    color: inherit;
+    background: inherit;
+    font: inherit;
+    resize: vertical;
+}
+
+.signup-settings__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
 .signup-settings__error {
     margin-top: 12px;
     color: #a32020;

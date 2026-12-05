@@ -4,7 +4,7 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Index, Numeric, UniqueConstraint, text
+from sqlalchemy import Index, Numeric, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,6 +38,7 @@ class Conference(Base):
     badge_type: Mapped[str]
     is_active: Mapped[bool] = mapped_column(server_default=FALSE)
     signup_enabled: Mapped[bool] = mapped_column(server_default=FALSE)
+    signup_consent_text: Mapped[str | None] = mapped_column(Text)
     pairing_code_hash: Mapped[str | None]
     pairing_code_created_at: Mapped[datetime | None]
     # Регулярка для извлечения ID из ссылки приглашения; NULL — глобальное значение (В-04)

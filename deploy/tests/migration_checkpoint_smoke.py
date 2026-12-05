@@ -15,8 +15,8 @@ def main():
         raise SystemExit("This test only runs in the disposable regsys-backup-ci project")
     compose = Compose.__new__(Compose)
     compose.command = ["docker", "compose"]
-    source_revision = "0002"
-    target_revision = "0003"
+    source_revision = "0003"
+    target_revision = "0004"
     compose.stop_writers()
     compose.call(
         "prepare old schema",

@@ -4,7 +4,7 @@ import {adminApi} from '~/api/adminApi';
 import type {ConferenceOut} from '~/models/api';
 import './signup-settings.css';
 
-type Settings = {enabled: boolean};
+type Settings = {enabled: boolean; consent_text: string | null};
 
 function messageFrom(error: unknown, fallback: string): string {
     if (isAxiosError<{message?: unknown}>(error)) {
@@ -21,6 +21,7 @@ export function SignupSettingsDialog({conference, onClose}: {
     const dialog = useRef<HTMLDialogElement>(null);
     const updateRequest = useRef<AbortController | null>(null);
     const [settings, setSettings] = useState<Settings>();
+    const [consentText, setConsentText] = useState('');
     const [error, setError] = useState('');
     const [attempt, setAttempt] = useState(0);
     const [saving, setSaving] = useState(false);
@@ -42,7 +43,10 @@ export function SignupSettingsDialog({conference, onClose}: {
         async function load() {
             try {
                 const {data} = await adminApi.get<Settings>(endpoint, {signal: controller.signal});
-                if (!controller.signal.aborted) setSettings(data);
+                if (!controller.signal.aborted) {
+                    setSettings(data);
+                    setConsentText(data.consent_text ?? '');
+                }
             } catch (failure) {
                 if (!controller.signal.aborted) {
                     setError(messageFrom(failure, 'Не удалось загрузить настройки записи.'));
@@ -53,7 +57,10 @@ export function SignupSettingsDialog({conference, onClose}: {
         return () => controller.abort();
     }, [endpoint, attempt]);
 
-    async function toggle() {
+    const editedConsent = consentText.trim();
+    const consentChanged = editedConsent !== (settings?.consent_text?.trim() ?? '');
+
+    async function save(enabled: boolean) {
         if (!settings || updateRequest.current) return;
         const controller = new AbortController();
         updateRequest.current = controller;
@@ -61,13 +68,19 @@ export function SignupSettingsDialog({conference, onClose}: {
         setError('');
         setCopyStatus('');
         try {
-            const {data} = await adminApi.put<Settings>(endpoint, {enabled: !settings.enabled}, {
+            const {data} = await adminApi.put<Settings>(endpoint, {
+                enabled,
+                consent_text: enabled && consentChanged ? editedConsent : undefined,
+            }, {
                 signal: controller.signal,
             });
-            if (!controller.signal.aborted) setSettings(data);
+            if (!controller.signal.aborted) {
+                setSettings(data);
+                setConsentText(data.consent_text ?? '');
+            }
         } catch (failure) {
             if (!controller.signal.aborted) {
-                setError(messageFrom(failure, 'Не удалось изменить состояние записи.'));
+                    setError(messageFrom(failure, 'Не удалось сохранить настройки записи.'));
             }
         } finally {
             updateRequest.current = null;
@@ -97,9 +110,20 @@ export function SignupSettingsDialog({conference, onClose}: {
         <p>{conference.title}</p>
         {settings ? <>
             <p role="status">{settings.enabled ? 'Запись открыта.' : 'Запись закрыта.'}</p>
-            <button type="button" className="icon_btn" disabled={saving} onClick={() => void toggle()}>
-                {saving ? 'Сохраняем…' : settings.enabled ? 'Закрыть запись' : 'Открыть запись'}
-            </button>
+            <label className="signup-settings__consent">
+                Текст согласия на обработку персональных данных
+                <textarea rows={5} maxLength={4000} value={consentText} disabled={saving}
+                    onChange={event => setConsentText(event.target.value)}/>
+            </label>
+            <div className="signup-settings__controls">
+                {(!settings.enabled || consentChanged) && <button type="button" className="icon_btn"
+                    disabled={saving || !editedConsent} onClick={() => void save(true)}>
+                    {settings.enabled ? 'Сохранить текст' : 'Открыть запись'}
+                </button>}
+                {settings.enabled && <button type="button" className="icon_btn" disabled={saving}
+                    onClick={() => void save(false)}>Закрыть запись</button>}
+                {saving && <span role="status">Сохраняем…</span>}
+            </div>
             {settings.enabled && <div className="signup-settings__link">
                 <a href={signupUrl} target="_blank" rel="noopener noreferrer">{signupUrl}</a>
                 <button type="button" className="icon_btn" onClick={() => void copyLink()}>Скопировать ссылку</button>

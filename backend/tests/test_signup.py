@@ -62,17 +62,34 @@ async def test_signup_without_smtp(
     update = await admin_client.put(settings_url, json={"enabled": True}, headers=headers)
     assert update.status_code == 409
 
-    settings.signup_consent_text = "Согласие для тестовой конференции"
-    update = await admin_client.put(settings_url, json={"enabled": True}, headers=headers)
+    consent_text = "Согласие для тестовой конференции"
+    update = await admin_client.put(
+        settings_url, json={"enabled": True, "consent_text": consent_text}, headers=headers
+    )
     assert update.status_code == 200
+    assert (await admin_client.get(settings_url)).json() == {
+        "enabled": True,
+        "consent_text": consent_text,
+    }
     info = await admin_client.get(url)
     assert info.status_code == 200
+    assert info.json()["consent_text"] == consent_text
     form = _form(info.json()["consent_revision"])
+    revised_text = f"{consent_text}\nНовая редакция."
+    update = await admin_client.put(
+        settings_url, json={"enabled": True, "consent_text": revised_text}, headers=headers
+    )
+    assert update.status_code == 200
+    assert (await admin_client.post(url, json=form)).json()["code"] == "signup_consent_changed"
+    info = await admin_client.get(url)
+    form["consent_revision"] = info.json()["consent_revision"]
     response = await admin_client.post(url, json=form)
     assert response.status_code == 200
     assert b64decode(response.json()["qr_png_base64"]).startswith(b"\x89PNG")
     assert response.json()["mail_status"] == "skipped"
-    assert (await db.scalars(select(ParticipantSignup))).one().mail_status == "skipped"
+    signup = (await db.scalars(select(ParticipantSignup))).one()
+    assert signup.mail_status == "skipped"
+    assert signup.consent_text == revised_text
     assert (await admin_client.post(url, json=form)).json() == response.json()
 
 
@@ -100,7 +117,7 @@ async def test_signup_to_terminal_and_mail(
     update = await admin_client.put(
         settings_url, json={"enabled": True}, headers={"X-Requested-With": "rs"}
     )
-    assert update.json() == {"enabled": True}
+    assert update.json() == {"enabled": True, "consent_text": signup_settings.signup_consent_text}
     info = await admin_client.get(url)
     assert info.json()["consent_text"] == signup_settings.signup_consent_text
     assert (await admin_client.post(url, json=form)).json()["code"] == "signup_consent_changed"

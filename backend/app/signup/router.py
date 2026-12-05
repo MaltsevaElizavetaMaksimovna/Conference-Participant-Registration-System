@@ -8,7 +8,13 @@ from app.core.db import get_session
 from app.core.errors import AppError
 from app.models.conference import Conference
 from app.signup import service
-from app.signup.schemas import SignupConferenceOut, SignupIn, SignupOut, SignupSettings
+from app.signup.schemas import (
+    SignupConferenceOut,
+    SignupIn,
+    SignupOut,
+    SignupSettings,
+    SignupSettingsUpdate,
+)
 
 router = APIRouter()
 _CLOSED = (404, "Запись закрыта или конференция не найдена")
@@ -59,12 +65,15 @@ async def signup_create(
     responses=err(401, 403, 404),
 )
 async def signup_settings_get(
-    conference_id: int, session: AsyncSession = Depends(get_session)
+    conference_id: int, request: Request, session: AsyncSession = Depends(get_session)
 ) -> SignupSettings:
     conference = await session.get(Conference, conference_id)
     if conference is None:
         raise AppError("conference_not_found", "Конференция не найдена", 404)
-    return SignupSettings(enabled=conference.signup_enabled)
+    return SignupSettings(
+        enabled=conference.signup_enabled,
+        consent_text=service.consent_text_for(conference, request.app.state.settings),
+    )
 
 
 @router.put(
@@ -76,19 +85,22 @@ async def signup_settings_get(
 )
 async def signup_settings_put(
     conference_id: int,
-    body: SignupSettings,
+    body: SignupSettingsUpdate,
     request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> SignupSettings:
     conference = await session.get(Conference, conference_id, with_for_update=True)
     if conference is None:
         raise AppError("conference_not_found", "Конференция не найдена", 404)
-    if body.enabled and not request.app.state.settings.signup_ready:
+    if body.consent_text is not None:
+        conference.signup_consent_text = body.consent_text
+    consent_text = service.consent_text_for(conference, request.app.state.settings)
+    if body.enabled and consent_text is None:
         raise AppError(
             "signup_not_configured",
-            "На сервере нужно задать текст согласия на обработку персональных данных",
+            "Укажите текст согласия на обработку персональных данных в настройках онлайн-записи",
             409,
         )
     conference.signup_enabled = body.enabled
     await session.commit()
-    return body
+    return SignupSettings(enabled=body.enabled, consent_text=consent_text)
