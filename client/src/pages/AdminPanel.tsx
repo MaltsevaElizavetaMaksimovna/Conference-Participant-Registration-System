@@ -13,7 +13,7 @@ import {
 import { ParticipantCardModal } from "~/modules/AdminModule/components/modals/ParticipantCardModal";
 import { AddParticipantModal } from "~/modules/AdminModule/components/modals/AddParticipantModal";
 import { PanelPrinterSelect } from "~/modules/AdminModule/components/PanelPrinterSelect";
-import { useAdminSSE } from '~/hooks/useAdminSSe';
+import { useAdminSSE } from '~/hooks/useAdminSSE';
 
 export const AdminPanel = () => {
     const dispatch = useAppDispatch();
