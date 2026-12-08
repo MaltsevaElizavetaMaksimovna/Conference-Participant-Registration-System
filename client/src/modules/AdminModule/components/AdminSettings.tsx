@@ -1,7 +1,7 @@
-import {useState, useEffect} from 'react';
-import {Link, useSearchParams} from 'react-router';
-import {useAppDispatch, useAppSelector} from '~/hooks/redux';
-import {fetchConferences, activateConference, selectConference} from '~/store/reducers/ConferenceSlice';
+import { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { useAppDispatch, useAppSelector } from '~/hooks/redux';
+import { fetchConferences, activateConference, selectConference } from '~/store/reducers/ConferenceSlice';
 import {
     fetchTerminals,
     fetchPrinters,
@@ -20,19 +20,19 @@ import {
 import type {
     ConferenceOut, PrinterAdminOut, RoleOut, TerminalOut, TerminalPairingAdminOut, UserOut,
 } from '~/models/api';
-import {CreateConferenceModal} from "~/modules/AdminModule/components/modals/CreateConferenceModal";
-import {CreateTerminalModal} from "~/modules/AdminModule/components/modals/CreateTerminalModal";
-import {CreatePrinterModal} from "~/modules/AdminModule/components/modals/CreatePrinterModal";
-import {CreateUserModal} from "~/modules/AdminModule/components/modals/CreateUserModal";
-import {RoleModal} from "~/modules/AdminModule/components/modals/RoleModal";
-import {TerminalTokenModal} from "~/modules/AdminModule/components/modals/TerminalTokenModal";
-import {PairingCodeModal} from "~/modules/AdminModule/components/modals/PairingCodeModal";
-import {PairingApproveModal} from "~/modules/AdminModule/components/modals/PairingApproveModal";
+import { CreateConferenceModal } from "~/modules/AdminModule/components/modals/CreateConferenceModal";
+import { CreateTerminalModal } from "~/modules/AdminModule/components/modals/CreateTerminalModal";
+import { CreatePrinterModal } from "~/modules/AdminModule/components/modals/CreatePrinterModal";
+import { CreateUserModal } from "~/modules/AdminModule/components/modals/CreateUserModal";
+import { RoleModal } from "~/modules/AdminModule/components/modals/RoleModal";
+import { TerminalTokenModal } from "~/modules/AdminModule/components/modals/TerminalTokenModal";
+import { PairingCodeModal } from "~/modules/AdminModule/components/modals/PairingCodeModal";
+import { PairingApproveModal } from "~/modules/AdminModule/components/modals/PairingApproveModal";
 
-import {settingsTabs, type SettingsTab} from './staffNavigation';
-import {TemplateEditor} from './templates/TemplateEditor';
-import {PrinterSettings} from './PrinterSettings';
-import {SignupSettingsDialog} from './SignupSettingsDialog';
+import { settingsTabs, type SettingsTab } from '~/utils/staffNavigation';
+import { TemplateEditor } from './templates/TemplateEditor';
+import { PrinterSettings } from './PrinterSettings';
+import { SignupSettingsDialog } from './SignupSettingsDialog';
 
 const pairingStatusLabel: Record<TerminalPairingAdminOut['status'], string> = {
     pending: 'Ожидает',
@@ -53,15 +53,18 @@ export const AdminSettings = () => {
     const dispatch = useAppDispatch();
     const user = useAppSelector(state => state.authReducer.user);
     const [searchParams] = useSearchParams();
+
     const templateId = searchParams.get('templates') ?? '';
     const templateConferenceId = user?.permissions.includes(settingsTabs.conferences) && /^[1-9]\d*$/.test(templateId)
         && Number.isSafeInteger(Number(templateId)) ? Number(templateId) : null;
+
     const visibleTabs = (Object.keys(settingsTabs) as SettingsTab[]).filter(tab =>
         user?.permissions.includes(settingsTabs[tab]));
+
     const [chosenTab, setActiveTab] = useState<SettingsTab>('conferences');
     const activeTab = visibleTabs.includes(chosenTab) ? chosenTab : visibleTabs[0];
 
-    const {list: conferences} = useAppSelector(state => state.conferenceReducer);
+    const { list: conferences } = useAppSelector(state => state.conferenceReducer);
     const currentId = useAppSelector(state => state.conferenceReducer.currentId);
     const {
         terminals, printers, users, roles, lastIssuedToken,
@@ -79,13 +82,16 @@ export const AdminSettings = () => {
 
     useEffect(() => {
         if (templateConferenceId !== null) return;
-        if (activeTab === 'conferences') dispatch(fetchConferences({limit: 100, offset: 0}));
+
+        if (activeTab === 'conferences') {
+            dispatch(fetchConferences({ limit: 100, offset: 0 }));
+        }
         if (activeTab === 'terminals') {
             dispatch(fetchTerminals());
             dispatch(fetchPrinters());
         }
         if (activeTab === 'pairings') {
-            dispatch(fetchPairings({conferenceId: currentId}));
+            dispatch(fetchPairings({ conferenceId: currentId }));
             dispatch(fetchTerminals());
             dispatch(fetchPrinters());
         }
@@ -93,7 +99,9 @@ export const AdminSettings = () => {
             dispatch(fetchUsers());
             dispatch(fetchRoles());
         }
-        if (activeTab === 'roles') dispatch(fetchRoles());
+        if (activeTab === 'roles') {
+            dispatch(fetchRoles());
+        }
     }, [dispatch, activeTab, templateConferenceId, currentId]);
 
     const handleIssueConferenceCode = (id: number) => {
@@ -128,11 +136,8 @@ export const AdminSettings = () => {
     const handleToggleBlock = (id: number, isBlocked: boolean) => {
         const action = isBlocked ? 'разблокировать' : 'заблокировать';
         if (window.confirm(`Вы уверены, что хотите ${action} сотрудника?`)) {
-            if (isBlocked) {
-                dispatch(unblockUser(id));
-            } else {
-                dispatch(blockUser(id));
-            }
+            if (isBlocked) dispatch(unblockUser(id));
+            else dispatch(blockUser(id));
         }
     };
 
@@ -154,26 +159,21 @@ export const AdminSettings = () => {
     };
 
     if (templateConferenceId !== null) {
-        return <TemplateEditor key={templateConferenceId} conferenceId={templateConferenceId}/>;
+        return <TemplateEditor key={templateConferenceId} conferenceId={templateConferenceId} />;
     }
 
     return (
         <div className="admin_main admin_settings">
-            <h1 style={{marginBottom: '24px'}}>Настройки системы</h1>
-            {settingsError && <p role="alert" style={{color: 'var(--danger)'}}>{settingsError.message}</p>}
+            <h1 className="admin_settings_title">Настройки системы</h1>
 
-            <div style={{
-                display: 'flex',
-                gap: '8px',
-                marginBottom: '24px',
-                borderBottom: '1px solid var(--tpu-border)',
-                paddingBottom: '16px'
-            }}>
+            {settingsError && <p role="alert" className="settings_error">{settingsError.message}</p>}
+
+            <div className="settings_tabs">
                 {visibleTabs.map(tab => (
                     <button
                         key={tab}
                         className={`btn ${activeTab === tab ? 'btn_primary' : 'btn_secondary'}`}
-                        style={{flex: 'none', padding: '8px 16px'}}
+                        style={{ flex: 'none', padding: '8px 16px' }}
                         onClick={() => setActiveTab(tab)}
                     >
                         {tab === 'conferences' ? 'Конференции' :
@@ -186,101 +186,80 @@ export const AdminSettings = () => {
 
             {activeTab === 'conferences' && (
                 <div>
-                    <div style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: '16px'
-                    }}>
+                    <div className="settings_tab_header">
                         <h2>Список конференций</h2>
-                        <button
-                            className="btn btn_primary"
-                            style={{flex: 'none', padding: '8px 16px'}}
-                            onClick={() => setConferenceModal(null)}
-                        >
+                        <button className="btn btn_primary" onClick={() => setConferenceModal(null)}>
                             + Создать конференцию
                         </button>
                     </div>
                     <div className="table_wrapper">
                         <table className="table">
                             <thead>
-                            <tr>
-                                <th>Название</th>
-                                <th>Даты</th>
-                                <th>Тип бейджа</th>
-                                <th>Статус</th>
-                                <th>Действия</th>
-                            </tr>
+                                <tr>
+                                    <th>Название</th>
+                                    <th>Даты</th>
+                                    <th>Тип бейджа</th>
+                                    <th>Статус</th>
+                                    <th>Действия</th>
+                                </tr>
                             </thead>
                             <tbody>
-                            {conferences.map(c => (
-                                <tr key={c.id}>
-                                    <td>
-                                        {c.title}
-                                        {c.venue && <div style={{
-                                            fontSize: '12px',
-                                            color: 'var(--tpu-gray-text)',
-                                        }}>{c.venue}</div>}
-                                    </td>
-                                    <td>
-                                        {c.date_from} — {c.date_to}
-                                        {c.time_from && c.time_to && <div style={{
-                                            fontSize: '12px',
-                                            color: 'var(--tpu-gray-text)',
-                                        }}>{c.time_from.slice(0, 5)}–{c.time_to.slice(0, 5)}</div>}
-                                    </td>
-                                    <td>
-                                        {c.badge_type === 'single' ? 'Односторонний' :
-                                            c.badge_type === 'double' ? 'Двусторонний' : 'Без бейджа'}
-                                    </td>
-                                    <td>
-                                        {c.id === currentId && <span className="badge badge_success">Рабочая</span>}
-                                        {c.is_active && <span className="badge badge_muted">Активна</span>}
-                                        {c.id !== currentId && !c.is_active &&
-                                            <span className="badge badge_muted">—</span>}
-                                    </td>
-                                    <td>
-                                        <div className="actions_cell">
-                                            {c.id !== currentId && (
+                                {conferences.map(c => (
+                                    <tr key={c.id}>
+                                        <td>
+                                            {c.title}
+                                            {c.venue && <div className="settings_table_sub">{c.venue}</div>}
+                                        </td>
+                                        <td>
+                                            {c.date_from} — {c.date_to}
+                                            {c.time_from && c.time_to && (
+                                                <div className="settings_table_sub">
+                                                    {c.time_from.slice(0, 5)}–{c.time_to.slice(0, 5)}
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td>
+                                            {c.badge_type === 'single' ? 'Односторонний' :
+                                                c.badge_type === 'double' ? 'Двусторонний' : 'Без бейджа'}
+                                        </td>
+                                        <td>
+                                            {c.id === currentId && <span className="badge badge_success">Рабочая</span>}
+                                            {c.is_active && <span className="badge badge_muted">Активна</span>}
+                                            {c.id !== currentId && !c.is_active && <span className="badge badge_muted">—</span>}
+                                        </td>
+                                        <td>
+                                            <div className="actions_cell">
+                                                {c.id !== currentId && (
+                                                    <button className="icon_btn" onClick={() => dispatch(selectConference(c.id))}>
+                                                        Сделать рабочей
+                                                    </button>
+                                                )}
                                                 <button
                                                     className="icon_btn"
-                                                    onClick={() => dispatch(selectConference(c.id))}
+                                                    onClick={() => handleIssueConferenceCode(c.id)}
+                                                    title={c.pairing_code_set
+                                                        ? 'Код уже выпускался: новый отменит предыдущий'
+                                                        : 'Терминалы подключаются по этому коду'}
                                                 >
-                                                    Сделать рабочей
+                                                    Код подключения
                                                 </button>
-                                            )}
-                                            <button
-                                                className="icon_btn"
-                                                onClick={() => handleIssueConferenceCode(c.id)}
-                                                title={c.pairing_code_set
-                                                    ? 'Код уже выпускался: новый отменит предыдущий'
-                                                    : 'Терминалы подключаются по этому коду'}
-                                            >
-                                                Код подключения
-                                            </button>
-                                            {!c.is_active && (
-                                                <button
-                                                    className="icon_btn"
-                                                    onClick={() => handleActivateConference(c.id)}
-                                                    style={{color: 'var(--tpu-green)', borderColor: 'var(--tpu-green)'}}
-                                                >
-                                                    Активировать
+                                                {!c.is_active && (
+                                                    <button className="icon_btn icon_btn_primary" onClick={() => handleActivateConference(c.id)}>
+                                                        Активировать
+                                                    </button>
+                                                )}
+                                                <Link className="icon_btn" to={`?templates=${c.id}`}>Шаблоны</Link>
+                                                <button className="icon_btn" onClick={() => setSignupConference(c)}>
+                                                    Онлайн-запись
                                                 </button>
-                                            )}
-                                            <Link className="icon_btn" to={`?templates=${c.id}`}>Шаблоны</Link>
-                                            <button className="icon_btn" onClick={() => setSignupConference(c)}>
-                                                Онлайн-запись
-                                            </button>
-                                            <button className="icon_btn" onClick={() => setConferenceModal(c)}>Изменить</button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                            {conferences.length === 0 && (
-                                <tr>
-                                    <td colSpan={5} style={{textAlign: 'center'}}>Конференций пока нет</td>
-                                </tr>
-                            )}
+                                                <button className="icon_btn" onClick={() => setConferenceModal(c)}>Изменить</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {conferences.length === 0 && (
+                                    <tr><td colSpan={5} className="table_empty">Конференций пока нет</td></tr>
+                                )}
                             </tbody>
                         </table>
                     </div>
@@ -289,24 +268,19 @@ export const AdminSettings = () => {
 
             {activeTab === 'terminals' && (
                 <div>
-                    <div style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: '16px'
-                    }}>
+                    <div className="settings_tab_header">
                         <h2>Терминалы и Принтеры</h2>
-                        <div style={{display: 'flex', gap: '8px'}}>
-                            <button
-                                className="btn btn_primary"
-                                style={{flex: 'none', padding: '8px 16px'}}
-                                onClick={() => setTerminalModal(null)}
-                            >
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                            <button className="btn btn_secondary" onClick={() => setPrinterModal(null)}>
+                                + Принтер
+                            </button>
+                            <button className="btn btn_primary" onClick={() => setTerminalModal(null)}>
                                 + Терминал
                             </button>
+
                         </div>
                     </div>
-                    <p style={{fontSize: '14px', color: 'var(--tpu-gray-text)', marginBottom: '16px'}}>
+                    <p className="settings_hint">
                         Терминалы подключаются по коду конференции, принтер выбирается или
                         создаётся при подтверждении заявки. Здесь можно изменить привязку и
                         калибровку принтера.
@@ -315,134 +289,116 @@ export const AdminSettings = () => {
                     <div className="table_wrapper">
                         <table className="table">
                             <thead>
-                            <tr>
-                                <th>Название терминала</th>
-                                <th>Конференция</th>
-                                <th>Принтер</th>
-                                <th>Статус</th>
-                                <th>Действия</th>
-                            </tr>
+                                <tr>
+                                    <th>Название терминала</th>
+                                    <th>Конференция</th>
+                                    <th>Принтер</th>
+                                    <th>Статус</th>
+                                    <th>Действия</th>
+                                </tr>
                             </thead>
                             <tbody>
-                            {terminals.map(t => {
-                                const printer = printers.find(p => p.id === t.printer_id);
-                                return (
-                                    <tr key={t.id}>
-                                        <td>{t.name}</td>
-                                        <td>{t.conference_title ?? '—'}</td>
-                                        <td>{printer ? printer.name : 'Не привязан'}</td>
-                                        <td>
-                                            {t.enabled
-                                                ? <span className="badge badge_success">Включен</span>
-                                                : <span className="badge badge_muted">Отключен</span>
-                                            }
-                                        </td>
-                                        <td>
-                                            <div className="actions_cell">
-                                                <button className="icon_btn" onClick={() => setTerminalModal(t)}>Изменить</button>
-                                                <button
-                                                    className="icon_btn"
-                                                    onClick={() => handleIssueToken(t.id)}
-                                                    style={{color: 'var(--tpu-green)'}}
-                                                >
-                                                    Выдать токен
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                            {terminals.length === 0 && (
-                                <tr>
-                                    <td colSpan={5} style={{textAlign: 'center'}}>Терминалов пока нет</td>
-                                </tr>
-                            )}
+                                {terminals.map(t => {
+                                    const printer = printers.find(p => p.id === t.printer_id);
+                                    return (
+                                        <tr key={t.id}>
+                                            <td>{t.name}</td>
+                                            <td>{t.conference_title ?? '—'}</td>
+                                            <td>{printer ? printer.name : 'Не привязан'}</td>
+                                            <td>
+                                                {t.enabled
+                                                    ? <span className="badge badge_success">Включен</span>
+                                                    : <span className="badge badge_muted">Отключен</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <div className="actions_cell">
+                                                    <button className="icon_btn" onClick={() => setTerminalModal(t)}>Изменить</button>
+                                                    <button className="icon_btn icon_btn_primary" onClick={() => handleIssueToken(t.id)}>
+                                                        Выдать токен
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                                {terminals.length === 0 && (
+                                    <tr><td colSpan={5} className="table_empty">Терминалов пока нет</td></tr>
+                                )}
                             </tbody>
                         </table>
                     </div>
-                    <PrinterSettings printers={printers} onEdit={setPrinterModal}/>
+                    <PrinterSettings printers={printers} onEdit={setPrinterModal} />
                 </div>
             )}
 
             {activeTab === 'pairings' && (
                 <div>
-                    <div style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: '16px'
-                    }}>
+                    <div className="settings_tab_header">
                         <h2>Заявки терминалов</h2>
-                        <button
-                            className="btn btn_secondary"
-                            style={{flex: 'none', padding: '8px 16px'}}
-                            onClick={() => dispatch(fetchPairings({conferenceId: currentId}))}
-                        >
+                        <button className="btn btn_secondary" onClick={() => dispatch(fetchPairings({ conferenceId: currentId }))}>
                             Обновить
                         </button>
                     </div>
-                    <p style={{fontSize: '14px', color: 'var(--tpu-gray-text)', marginBottom: '16px'}}>
+                    <p className="settings_hint">
                         Терминал вводит код подключения и имя, администратор подтверждает заявку
                         и выбирает принтер. Показаны заявки выбранной рабочей конференции.
                     </p>
-                    {pairingsError && <p role="alert">{pairingsError.message}</p>}
+                    {pairingsError && <p role="alert" className="settings_error">{pairingsError.message}</p>}
                     {pairingsStatus === 'loading' && pairings.length === 0 && <p>Загрузка...</p>}
                     <div className="table_wrapper">
                         <table className="table" aria-label="Заявки терминалов">
                             <thead>
-                            <tr>
-                                <th>Терминал</th>
-                                <th>Конференция</th>
-                                <th>IP</th>
-                                <th>Создана</th>
-                                <th>Статус</th>
-                                <th>Действия</th>
-                            </tr>
+                                <tr>
+                                    <th>Терминал</th>
+                                    <th>Конференция</th>
+                                    <th>IP</th>
+                                    <th>Создана</th>
+                                    <th>Статус</th>
+                                    <th>Действия</th>
+                                </tr>
                             </thead>
                             <tbody>
-                            {pairings.map(pairing => (
-                                <tr key={pairing.id}>
-                                    <td>{pairing.requested_name}</td>
-                                    <td>{pairing.conference_title}</td>
-                                    <td>{pairing.ip ?? '—'}</td>
-                                    <td>{formatPairingDate(pairing.created_at)}</td>
-                                    <td>
-                                        <span className={`badge ${
-                                            pairing.status === 'pending' ? 'badge_warn' :
-                                                pairing.status === 'rejected' || pairing.status === 'expired'
-                                                    ? 'badge_muted' : 'badge_success'
-                                        }`}>{pairingStatusLabel[pairing.status]}</span>
-                                    </td>
-                                    <td>
-                                        <div className="actions_cell">
-                                            {pairing.status === 'pending' && (<>
-                                                <button className="icon_btn"
-                                                        style={{color: 'var(--tpu-green)'}}
-                                                        onClick={() => setPairingModal(pairing)}>
-                                                    Подтвердить
-                                                </button>
-                                                <button className="icon_btn"
-                                                        style={{color: 'var(--danger)'}}
-                                                        onClick={() => handleRejectPairing(pairing)}>
-                                                    Отклонить
-                                                </button>
-                                            </>)}
-                                            {pairing.status !== 'pending' && pairing.terminal_id !== null && (
-                                                <span style={{fontSize: '13px', color: 'var(--tpu-gray-text)'}}>
-                                                    Терминал №{pairing.terminal_id}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                            {pairingsStatus === 'success' && pairings.length === 0 && (
-                                <tr>
-                                    <td colSpan={6} style={{textAlign: 'center'}}>
-                                        Заявок по этой конференции нет. Выдайте код в разделе «Конференции».
-                                    </td>
-                                </tr>
-                            )}
+                                {pairings.map(pairing => (
+                                    <tr key={pairing.id}>
+                                        <td>{pairing.requested_name}</td>
+                                        <td>{pairing.conference_title}</td>
+                                        <td>{pairing.ip ?? '—'}</td>
+                                        <td>{formatPairingDate(pairing.created_at)}</td>
+                                        <td>
+                                            <span className={`badge ${pairing.status === 'pending' ? 'badge_warn' :
+                                                    pairing.status === 'rejected' || pairing.status === 'expired'
+                                                        ? 'badge_muted' : 'badge_success'
+                                                }`}>
+                                                {pairingStatusLabel[pairing.status]}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div className="actions_cell">
+                                                {pairing.status === 'pending' && (
+                                                    <>
+                                                        <button className="icon_btn icon_btn_primary" onClick={() => setPairingModal(pairing)}>
+                                                            Подтвердить
+                                                        </button>
+                                                        <button className="icon_btn icon_btn_danger" onClick={() => handleRejectPairing(pairing)}>
+                                                            Отклонить
+                                                        </button>
+                                                    </>
+                                                )}
+                                                {pairing.status !== 'pending' && pairing.terminal_id !== null && (
+                                                    <span className="settings_table_sub">Терминал №{pairing.terminal_id}</span>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {pairingsStatus === 'success' && pairings.length === 0 && (
+                                    <tr>
+                                        <td colSpan={6} className="table_empty">
+                                            Заявок по этой конференции нет. Выдайте код в разделе «Конференции».
+                                        </td>
+                                    </tr>
+                                )}
                             </tbody>
                         </table>
                     </div>
@@ -451,63 +407,51 @@ export const AdminSettings = () => {
 
             {activeTab === 'users' && (
                 <div>
-                    <div style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: '16px'
-                    }}>
+                    <div className="settings_tab_header">
                         <h2>Сотрудники</h2>
-                        <button
-                            className="btn btn_primary"
-                            style={{flex: 'none', padding: '8px 16px'}}
-                            onClick={() => setUserModal(null)}
-                        >
+                        <button className="btn btn_primary" onClick={() => setUserModal(null)}>
                             + Добавить сотрудника
                         </button>
                     </div>
                     <div className="table_wrapper">
                         <table className="table">
                             <thead>
-                            <tr>
-                                <th>ФИО</th>
-                                <th>Логин</th>
-                                <th>Роль</th>
-                                <th>Статус</th>
-                                <th>Действия</th>
-                            </tr>
+                                <tr>
+                                    <th>ФИО</th>
+                                    <th>Логин</th>
+                                    <th>Роль</th>
+                                    <th>Статус</th>
+                                    <th>Действия</th>
+                                </tr>
                             </thead>
                             <tbody>
-                            {users.map(u => (
-                                <tr key={u.id}>
-                                    <td>{u.full_name}</td>
-                                    <td>{u.login}</td>
-                                    <td>{u.role.name}</td>
-                                    <td>
-                                        {u.is_blocked
-                                            ? <span className="badge badge_muted">Заблокирован</span>
-                                            : <span className="badge badge_success">Активен</span>
-                                        }
-                                    </td>
-                                    <td>
-                                        <div className="actions_cell">
-                                            <button
-                                                className="icon_btn"
-                                                onClick={() => handleToggleBlock(u.id, u.is_blocked)}
-                                                style={{color: u.is_blocked ? 'var(--tpu-green)' : 'var(--danger)'}}
-                                            >
-                                                {u.is_blocked ? 'Разблокировать' : 'Блокировать'}
-                                            </button>
-                                            <button className="icon_btn" onClick={() => setUserModal(u)}>Изменить</button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                            {users.length === 0 && (
-                                <tr>
-                                    <td colSpan={5} style={{textAlign: 'center'}}>Сотрудников пока нет</td>
-                                </tr>
-                            )}
+                                {users.map(u => (
+                                    <tr key={u.id}>
+                                        <td>{u.full_name}</td>
+                                        <td>{u.login}</td>
+                                        <td>{u.role.name}</td>
+                                        <td>
+                                            {u.is_blocked
+                                                ? <span className="badge badge_muted">Заблокирован</span>
+                                                : <span className="badge badge_success">Активен</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <div className="actions_cell">
+                                                <button
+                                                    className={`icon_btn ${u.is_blocked ? 'icon_btn_primary' : 'icon_btn_danger'}`}
+                                                    onClick={() => handleToggleBlock(u.id, u.is_blocked)}
+                                                >
+                                                    {u.is_blocked ? 'Разблокировать' : 'Блокировать'}
+                                                </button>
+                                                <button className="icon_btn" onClick={() => setUserModal(u)}>Изменить</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {users.length === 0 && (
+                                    <tr><td colSpan={5} className="table_empty">Сотрудников пока нет</td></tr>
+                                )}
                             </tbody>
                         </table>
                     </div>
@@ -516,89 +460,80 @@ export const AdminSettings = () => {
 
             {activeTab === 'roles' && (
                 <div>
-                    <div style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: '16px'
-                    }}>
+                    <div className="settings_tab_header">
                         <h2>Роли и разрешения</h2>
-                        <button
-                            className="btn btn_primary"
-                            style={{flex: 'none', padding: '8px 16px'}}
-                            onClick={() => openRoleModal(null)}
-                        >
+                        <button className="btn btn_primary" onClick={() => openRoleModal(null)}>
                             + Создать роль
                         </button>
                     </div>
                     <div className="table_wrapper">
                         <table className="table">
                             <thead>
-                            <tr>
-                                <th>Название роли</th>
-                                <th>Сотрудников</th>
-                                <th>Разрешения</th>
-                                <th>Действия</th>
-                            </tr>
+                                <tr>
+                                    <th>Название роли</th>
+                                    <th>Сотрудников</th>
+                                    <th>Разрешения</th>
+                                    <th>Действия</th>
+                                </tr>
                             </thead>
                             <tbody>
-                            {roles.map(r => (
-                                <tr key={r.id}>
-                                    <td>{r.name}</td>
-                                    <td>{r.users_count}</td>
-                                    <td>{r.permissions.length} шт.</td>
-                                    <td>
-                                        <div className="actions_cell">
-                                            <button className="icon_btn" onClick={() => openRoleModal(r)}>Изменить
-                                            </button>
-                                            <button
-                                                className="icon_btn"
-                                                onClick={() => handleDeleteRole(r.id, r.name)}
-                                                style={{color: 'var(--danger)'}}
-                                            >
-                                                Удалить
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                            {roles.length === 0 && (
-                                <tr>
-                                    <td colSpan={4} style={{textAlign: 'center'}}>Ролей пока нет</td>
-                                </tr>
-                            )}
+                                {roles.map(r => (
+                                    <tr key={r.id}>
+                                        <td>{r.name}</td>
+                                        <td>{r.users_count}</td>
+                                        <td>{r.permissions.length} шт.</td>
+                                        <td>
+                                            <div className="actions_cell">
+                                                <button className="icon_btn" onClick={() => openRoleModal(r)}>Изменить</button>
+                                                <button className="icon_btn icon_btn_danger" onClick={() => handleDeleteRole(r.id, r.name)}>
+                                                    Удалить
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {roles.length === 0 && (
+                                    <tr><td colSpan={4} className="table_empty">Ролей пока нет</td></tr>
+                                )}
                             </tbody>
                         </table>
                     </div>
                 </div>
             )}
 
-            {conferenceModal !== undefined && <CreateConferenceModal conference={conferenceModal ?? undefined}
-                onClose={() => setConferenceModal(undefined)}/>}
-            {signupConference && <SignupSettingsDialog
-                key={signupConference.id}
-                conference={signupConference}
-                onClose={() => setSignupConference(null)}
-            />}
-            {terminalModal !== undefined && <CreateTerminalModal terminal={terminalModal ?? undefined}
-                onClose={() => setTerminalModal(undefined)}/>}
-            {printerModal !== undefined && <CreatePrinterModal printer={printerModal ?? undefined}
-                onClose={() => setPrinterModal(undefined)}/>}
-            {userModal !== undefined && <CreateUserModal user={userModal ?? undefined} onClose={() => setUserModal(undefined)}/>}
-            {isRoleModalOpen && <RoleModal role={editingRole} onClose={() => setIsRoleModalOpen(false)}/>}
-            {lastIssuedToken && <TerminalTokenModal token={lastIssuedToken} onClose={closeTokenModal}/>}
-            {pairingModal && <PairingApproveModal
-                pairing={pairingModal}
-                printers={printers}
-                terminals={terminals}
-                onClose={() => setPairingModal(null)}
-            />}
-            {conferenceCode && <PairingCodeModal
-                code={conferenceCode.code}
-                title="Код подключения терминалов"
-                hint="Введите этот код на экране подключения терминала вместе с его именем. Заявку нужно подтвердить в разделе «Подключение терминалов»."
-                onClose={() => dispatch(clearConferenceCode())}
-            />}
+            {conferenceModal !== undefined && (
+                <CreateConferenceModal conference={conferenceModal ?? undefined} onClose={() => setConferenceModal(undefined)} />
+            )}
+            {signupConference && (
+                <SignupSettingsDialog key={signupConference.id} conference={signupConference} onClose={() => setSignupConference(null)} />
+            )}
+            {terminalModal !== undefined && (
+                <CreateTerminalModal terminal={terminalModal ?? undefined} onClose={() => setTerminalModal(undefined)} />
+            )}
+            {printerModal !== undefined && (
+                <CreatePrinterModal printer={printerModal ?? undefined} onClose={() => setPrinterModal(undefined)} />
+            )}
+            {userModal !== undefined && (
+                <CreateUserModal user={userModal ?? undefined} onClose={() => setUserModal(undefined)} />
+            )}
+            {isRoleModalOpen && <RoleModal role={editingRole} onClose={() => setIsRoleModalOpen(false)} />}
+            {lastIssuedToken && <TerminalTokenModal token={lastIssuedToken} onClose={closeTokenModal} />}
+            {pairingModal && (
+                <PairingApproveModal
+                    pairing={pairingModal}
+                    printers={printers}
+                    terminals={terminals}
+                    onClose={() => setPairingModal(null)}
+                />
+            )}
+            {conferenceCode && (
+                <PairingCodeModal
+                    code={conferenceCode.code}
+                    title="Код подключения терминалов"
+                    hint="Введите этот код на экране подключения терминала вместе с его именем. Заявку нужно подтвердить в разделе «Подключение терминалов»."
+                    onClose={() => dispatch(clearConferenceCode())}
+                />
+            )}
         </div>
     );
 };

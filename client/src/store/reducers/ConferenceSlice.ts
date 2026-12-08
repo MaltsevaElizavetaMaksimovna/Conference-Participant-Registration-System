@@ -9,10 +9,11 @@ import type {
     ConferenceShort,
     PageConferenceOut,
 } from "~/models/api";
+import { CURRENT_CONFERENCE_KEY } from "~/config/consts";
+import { toShort } from "~/utils/toShort";
 
 export type AsyncStatus = 'idle' | 'loading' | 'success' | 'error';
 
-const CURRENT_CONFERENCE_KEY = 'rs_current_conference_id';
 
 function readStoredConferenceId(): number | null {
     try {
@@ -30,7 +31,6 @@ function storeConferenceId(id: number | null) {
         if (id === null) localStorage.removeItem(CURRENT_CONFERENCE_KEY);
         else localStorage.setItem(CURRENT_CONFERENCE_KEY, String(id));
     } catch {
-        // localStorage может быть недоступен (приватный режим) — работаем без запоминания
     }
 }
 
@@ -40,11 +40,9 @@ export interface ConferenceState {
     activeStatus: AsyncStatus;
     activeError: Errors | null;
 
-    /** Конференции для выбора рабочей в шапке панели (любой сотрудник). */
     staffList: ConferenceShort[];
     staffListStatus: AsyncStatus;
     staffListError: Errors | null;
-    /** Выбранная рабочая конференция; запоминается в localStorage. */
     currentId: number | null;
 
     list: ConferenceOut[];
@@ -111,20 +109,6 @@ export const fetchActiveConference = createAsyncThunk<
         }
     }
 )
-
-function toShort(conf: ConferenceOut): ConferenceShort {
-    return {
-        id: conf.id,
-        title: conf.title,
-        date_from: conf.date_from,
-        date_to: conf.date_to,
-        time_from: conf.time_from ?? null,
-        time_to: conf.time_to ?? null,
-        venue: conf.venue ?? null,
-        is_active: conf.is_active,
-        participants_total: conf.participants_total,
-    };
-}
 
 export const fetchStaffConferences = createAsyncThunk<
     ConferenceShort[],
@@ -245,7 +229,6 @@ export const conferenceSlice = createSlice({
             state.activateError = null;
             state.staffListError = null;
         },
-        /** Выбрать рабочую конференцию панели; id запоминается между сеансами. */
         selectConference(state, action: PayloadAction<number | null>) {
             state.currentId = action.payload;
             storeConferenceId(action.payload);

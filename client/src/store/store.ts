@@ -7,6 +7,7 @@ import {authReducer} from "~/store/reducers/AuthSlice";
 import {registerListeners} from "~/store/listeners";
 import {importReducer} from "~/store/reducers/ImportSlice";
 import {settingsReducer} from "~/store/reducers/SettingsSlice";
+import { templateReducer } from "./reducers/TemplateSlice";
 
 registerListeners()
 
@@ -18,6 +19,7 @@ export const store = configureStore({
         authReducer: authReducer,
         importReducer: importReducer,
         settingsReducer: settingsReducer,
+        templateReducer: templateReducer
     },
     middleware: (getDefaultMiddleware) =>
         getDefaultMiddleware().prepend(listenerMiddleware.middleware)

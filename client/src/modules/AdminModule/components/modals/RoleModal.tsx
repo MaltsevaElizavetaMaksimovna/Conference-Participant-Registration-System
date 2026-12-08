@@ -1,20 +1,23 @@
-import React, {useState, useEffect} from 'react';
-import {useAppDispatch, useAppSelector} from '~/hooks/redux';
-import {createRole, updateRole, fetchPermissions} from '~/store/reducers/SettingsSlice';
-import type {RoleOut} from '~/models/api';
+import { useState, useEffect } from 'react';
+import type { ChangeEvent, SubmitEvent } from 'react';
+import { useAppDispatch, useAppSelector } from '~/hooks/redux';
+import { createRole, updateRole, fetchPermissions } from '~/store/reducers/SettingsSlice';
+import type { RoleOut } from '~/models/api';
+import type { Errors } from '~/models/Errors';
 
-interface Props {
+interface RoleModalProps {
     role?: RoleOut | null;
     onClose: () => void;
 }
 
-export const RoleModal = ({role, onClose}: Props) => {
+export const RoleModal = ({ role, onClose }: RoleModalProps) => {
     const dispatch = useAppDispatch();
     const permissions = useAppSelector(state => state.settingsReducer.permissions);
 
     const [name, setName] = useState(role?.name || '');
     const [selectedPerms, setSelectedPerms] = useState<string[]>(role?.permissions || []);
     const [error, setError] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
 
     useEffect(() => {
         dispatch(fetchPermissions());
@@ -26,8 +29,10 @@ export const RoleModal = ({role, onClose}: Props) => {
         );
     };
 
-    const handleSubmit = async (e: React.SubmitEvent) => {
+    const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
+        if (saving) return;
+
         if (!name.trim()) {
             setError('Название роли обязательно');
             return;
@@ -37,62 +42,65 @@ export const RoleModal = ({role, onClose}: Props) => {
             return;
         }
 
+        setSaving(true);
+        setError(null);
+
         try {
             if (role) {
-                await dispatch(updateRole({id: role.id, data: {name, permissions: selectedPerms as any}})).unwrap();
+                await dispatch(updateRole({ id: role.id, data: { name, permissions: selectedPerms as any } })).unwrap();
             } else {
-                await dispatch(createRole({name, permissions: selectedPerms as any})).unwrap();
+                await dispatch(createRole({ name, permissions: selectedPerms as any })).unwrap();
             }
             onClose();
-        } catch (err: any) {
-            setError(err?.message || 'Ошибка при сохранении роли');
+        } catch (err) {
+            const parsed = err as Errors;
+            setError(parsed.message || 'Ошибка при сохранении роли');
+        } finally {
+            setSaving(false);
         }
     };
 
     return (
         <div className="add_user_modal_container" onClick={onClose}>
-            <div className="add_user_modal" onClick={e => e.stopPropagation()}
-                 style={{maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto'}}>
+            <div className="add_user_modal add_user_modal_lg" onClick={e => e.stopPropagation()}>
                 <div className="add_user_modal_header">
-                    <h2 className="add_user_modal_title">{role ? 'Редактировать роль' : 'Создать роль'}</h2>
+                    <h2 className="add_user_modal_title">
+                        {role ? 'Редактировать роль' : 'Создать роль'}
+                    </h2>
                     <button className="icon_btn" onClick={onClose}>✖</button>
                 </div>
 
-                <form onSubmit={handleSubmit}
-                      style={{padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px'}}>
+                <form onSubmit={handleSubmit} className="modal_form">
                     <input
                         className="modal_input"
                         placeholder="Название роли *"
                         value={name}
-                        onChange={e => setName(e.target.value)}
+                        onChange={(e: ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
                         required
                     />
 
-                    <div>
-                        <label style={{fontSize: '14px', fontWeight: 'bold', marginBottom: '12px', display: 'block'}}>
-                            Разрешения:
-                        </label>
-                        <div style={{display: 'flex', flexDirection: 'column', gap: '8px'}}>
+                    <div className="role_permissions_block">
+                        <label className="role_permissions_label">Разрешения:</label>
+                        <div className="role_permissions_list">
                             {permissions.map(p => (
-                                <label key={p.code}
-                                       style={{display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer'}}>
+                                <label key={p.code} className="modal_checkbox">
                                     <input
                                         type="checkbox"
                                         checked={selectedPerms.includes(p.code)}
                                         onChange={() => handleTogglePerm(p.code)}
-                                        style={{width: '16px', height: '16px'}}
                                     />
-                                    <span style={{fontSize: '14px'}}>{p.title}</span>
+                                    <span>{p.title}</span>
                                 </label>
                             ))}
-                            {permissions.length === 0 &&
-                                <span style={{color: 'var(--tpu-gray-text)'}}>Загрузка разрешений...</span>}
+                            {permissions.length === 0 && (
+                                <span className="modal_hint">Загрузка разрешений...</span>
+                            )}
                         </div>
                     </div>
 
-                    {error && <div style={{color: 'var(--danger)', fontSize: '14px'}}>{error}</div>}
+                    {error && <div className="modal_error">{error}</div>}
 
-                    <button type="submit" className="btn btn_primary" style={{marginTop: '16px'}}>
+                    <button type="submit" className="btn btn_primary modal_submit" disabled={saving}>
                         {role ? 'Сохранить изменения' : 'Создать роль'}
                     </button>
                 </form>

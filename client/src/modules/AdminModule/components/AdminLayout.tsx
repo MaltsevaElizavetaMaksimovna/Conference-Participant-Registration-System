@@ -1,8 +1,8 @@
-import {useEffect} from 'react';
-import {Link, Navigate, Outlet, useLocation} from 'react-router';
-import {useAppDispatch, useAppSelector} from '~/hooks/redux';
-import {fetchStaffConferences, selectConference} from '~/store/reducers/ConferenceSlice';
-import {canOpenSettings} from './staffNavigation';
+import { useEffect } from 'react';
+import { Link, Navigate, Outlet, useLocation } from 'react-router';
+import { useAppDispatch, useAppSelector } from '~/hooks/redux';
+import { fetchStaffConferences, selectConference } from '~/store/reducers/ConferenceSlice';
+import { canOpenSettings } from '~/utils/staffNavigation';
 
 function conferenceMeta(isoDate: string, time: string | null, venue: string | null): string {
     const date = isoDate.split('-').reverse().join('.');
@@ -12,41 +12,53 @@ function conferenceMeta(isoDate: string, time: string | null, venue: string | nu
 
 export const AdminLayout = () => {
     const dispatch = useAppDispatch();
-    const {pathname} = useLocation();
+    const { pathname } = useLocation();
+    
     const user = useAppSelector(state => state.authReducer.user);
-    const {staffList, currentId, staffListStatus, staffListError} =
-        useAppSelector(state => state.conferenceReducer);
+    const { staffList, currentId, staffListStatus, staffListError } = useAppSelector(state => state.conferenceReducer);
 
     useEffect(() => {
         dispatch(fetchStaffConferences());
     }, [dispatch, user?.id]);
 
     const pages = [
-        {path: '/admin', title: 'Участники', visible: user?.permissions.includes('participants.view')},
-        {path: '/admin/import', title: 'Импорт данных', visible: user?.permissions.includes('imports.run')},
-        {path: '/admin/settings', title: 'Настройки', visible: canOpenSettings(user)},
+        { path: '/admin', title: 'Участники', visible: user?.permissions.includes('participants.view') },
+        { path: '/admin/import', title: 'Импорт данных', visible: user?.permissions.includes('imports.run') },
+        { path: '/admin/settings', title: 'Настройки', visible: canOpenSettings(user) },
     ].filter(page => page.visible);
 
     if (!pages.length) {
-        return <main className="admin_main"><p>Нет доступных разделов панели.</p><Link to="/login">Войти под другой учётной записью</Link></main>;
+        return (
+            <main className="admin_main">
+                <p>Нет доступных разделов панели.</p>
+                <Link to="/login">Войти под другой учётной записью</Link>
+            </main>
+        );
     }
+
     const currentPath = pathname.replace(/\/$/, '');
+
     if (!pages.some(page => page.path === currentPath)) {
-        return <Navigate to={pages[0].path} replace/>;
+        return <Navigate to={pages[0].path} replace />;
     }
-    const current = staffList.find(conference => conference.id === currentId) ?? null;
+
+    const currentConference = staffList.find(c => c.id === currentId) ?? null;
 
     return (
         <div className="admin_layout">
             <aside className="admin_sidebar">
                 <div className="admin_logo">ТПУ · Регистрация</div>
                 {pages.map(page => (
-                    <Link key={page.path} to={page.path}
-                          className={`nav_item ${currentPath === page.path ? 'active' : ''}`}>
+                    <Link 
+                        key={page.path} 
+                        to={page.path}
+                        className={`nav_item ${currentPath === page.path ? 'active' : ''}`}
+                    >
                         {page.title}
                     </Link>
                 ))}
             </aside>
+            
             <div className="admin_workspace">
                 <header className="admin_topbar">
                     <label className="admin_conference">
@@ -56,7 +68,8 @@ export const AdminLayout = () => {
                             value={currentId ?? ''}
                             disabled={staffListStatus === 'loading' && staffList.length === 0}
                             onChange={event => dispatch(selectConference(
-                                event.target.value ? Number(event.target.value) : null))}
+                                event.target.value ? Number(event.target.value) : null
+                            ))}
                         >
                             {staffList.length === 0 && <option value="">Нет конференций</option>}
                             {staffList.map(conference => (
@@ -66,18 +79,25 @@ export const AdminLayout = () => {
                             ))}
                         </select>
                     </label>
-                    {current && (
+
+                    {currentConference && (
                         <span className="admin_conference_meta">
-                            {conferenceMeta(current.date_from, current.time_from, current.venue)}
+                            {conferenceMeta(currentConference.date_from, currentConference.time_from, currentConference.venue)}
                         </span>
                     )}
-                    {staffListStatus === 'loading' && staffList.length === 0 &&
-                        <span className="admin_conference_meta">Загрузка…</span>}
-                    {staffListError && <span role="alert" className="admin_conference_meta">
-                        {staffListError.message}
-                    </span>}
+
+                    {staffListStatus === 'loading' && staffList.length === 0 && (
+                        <span className="admin_conference_meta">Загрузка…</span>
+                    )}
+
+                    {staffListError && (
+                        <span role="alert" className="admin_conference_meta">
+                            {staffListError.message}
+                        </span>
+                    )}
                 </header>
-                <Outlet/>
+                
+                <Outlet />
             </div>
         </div>
     );

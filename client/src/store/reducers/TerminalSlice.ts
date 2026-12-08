@@ -13,7 +13,7 @@ import type {
     TerminalPrintJobOut
 } from "~/models/api";
 import {type ScanResult, TerminalService} from "~/services/TerminalService";
-import {setTerminalToken} from "~/api/terminalApi";
+import { PAIRING_KEY } from "~/config/consts";
 
 export type TerminalScreen =
     | 'idle'
@@ -25,7 +25,6 @@ export type TerminalScreen =
 
 export type TerminalConnection = 'online' | 'offline' | 'disabled' | 'unpaired' | 'unknown';
 
-/** Экран подключения терминала по коду конференции. */
 export type PairingStatus = 'idle' | 'claiming' | 'pending' | 'approved' | 'rejected' | 'expired' | 'error';
 
 export interface PairingState {
@@ -42,7 +41,7 @@ export interface TerminalState {
     connection: TerminalConnection;
     ping: PingOut | null;
     pingFailures: number;
-    /** Экран терминала открыт: опрос сервера нужен только пока он смонтирован. */
+
     mounted: boolean;
 
     pairing: PairingState;
@@ -60,7 +59,6 @@ export interface TerminalState {
     error: Errors | null;
 }
 
-const PAIRING_KEY = 'rs_terminal_pairing';
 
 interface StoredPairing {
     request_id: number;
@@ -94,11 +92,9 @@ function writeStoredPairing(stored: StoredPairing | null) {
         if (stored === null) localStorage.removeItem(PAIRING_KEY);
         else localStorage.setItem(PAIRING_KEY, JSON.stringify(stored));
     } catch {
-        // localStorage недоступен — заявка живёт до перезагрузки страницы
     }
 }
 
-/** Секрет заявки: генерируется терминалом и в URL/логи не попадает. */
 function createSecret(): string {
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
@@ -282,7 +278,6 @@ export const terminalSlice = createSlice({
         terminalUnmounted(state) {
             state.mounted = false;
         },
-        /** Вернуться к форме ввода кода: отклонённая/просроченная заявка или смена кода. */
         resetPairing(state) {
             state.pairing = {
                 status: 'idle', requestId: null, secret: null, name: state.pairing.name,
@@ -290,7 +285,6 @@ export const terminalSlice = createSlice({
             };
             writeStoredPairing(null);
         },
-        /** Продолжить ожидание уже отправленной заявки после перезагрузки страницы. */
         resumePairing(state) {
             if (state.pairing.requestId !== null && state.pairing.secret !== null) {
                 state.pairing.status = 'pending';
@@ -344,7 +338,6 @@ export const terminalSlice = createSlice({
                 state.connection = 'disabled';
                 state.message = action.payload?.message ?? 'Терминал недоступен';
             } else if (code === 'invalid_device_token' || code === 'not_found') {
-                // Токена нет или его отозвали: нужен экран подключения по коду, не «поломка»
                 state.connection = 'unpaired';
                 state.ping = null;
                 state.message = null;
@@ -365,7 +358,6 @@ export const terminalSlice = createSlice({
             state.pairing.message = null;
         })
         builder.addCase(claimTerminalPairing.rejected, (state, action) => {
-            // Остаёмся на форме: показываем, что код не подошёл, и даём ввести другой
             state.pairing.status = 'idle';
             state.pairing.error = action.payload ?? null;
             state.pairing.message = action.payload?.message ?? 'Не удалось отправить заявку';
@@ -393,7 +385,6 @@ export const terminalSlice = createSlice({
             const {status, token, message} = action.payload;
             if (status === 'approved' || status === 'claimed') {
                 if (token) {
-                    // Токен сохраняет слушатель; здесь только экран
                     state.pairing.status = 'approved';
                     state.pairing.message = 'Терминал подключён';
                     state.pairing.error = null;

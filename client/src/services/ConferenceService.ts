@@ -15,7 +15,6 @@ export default class ConferenceService {
         return adminApi.get<ActiveConferenceOut | null>('/conferences/active');
     }
 
-    /** Все конференции для выбора рабочей в шапке панели (любой сотрудник). */
     static async staffList(signal?: AbortSignal): Promise<AxiosResponse<ConferenceShort[]>> {
         return adminApi.get<ConferenceShort[]>('/conferences', {signal});
     }
@@ -42,7 +41,6 @@ export default class ConferenceService {
         return adminApi.post<ConferenceOut>(`/admin/conferences/${id}/activate`);
     }
 
-    /** Новый код подключения терминалов; предыдущий сразу перестаёт работать. */
     static async issuePairingCode(id: number): Promise<AxiosResponse<ConferencePairingCodeOut>> {
         return adminApi.post<ConferencePairingCodeOut>(`/admin/conferences/${id}/pairing-code`);
     }

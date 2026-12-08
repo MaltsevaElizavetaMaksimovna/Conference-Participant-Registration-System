@@ -1,16 +1,18 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import type { ChangeEvent, SubmitEvent } from 'react';
 import { useAppDispatch, useAppSelector } from '~/hooks/redux';
-import {createUser, fetchUsers} from '~/store/reducers/SettingsSlice';
-import type {UserOut} from '~/models/api';
-import {AdminService} from '~/services/AdminService';
-import {parseError} from '~/utils/ParseError';
+import { createUser, fetchUsers } from '~/store/reducers/SettingsSlice';
+import type { UserOut } from '~/models/api';
+import type { Errors } from '~/models/Errors';
+import { AdminService } from '~/services/AdminService';
+import { parseError } from '~/utils/ParseError';
 
-interface Props {
+interface CreateUserModalProps {
     onClose: () => void;
     user?: UserOut;
 }
 
-export const CreateUserModal = ({onClose, user}: Props) => {
+export const CreateUserModal = ({ onClose, user }: CreateUserModalProps) => {
     const dispatch = useAppDispatch();
     const roles = useAppSelector(state => state.settingsReducer.roles);
 
@@ -23,9 +25,15 @@ export const CreateUserModal = ({onClose, user}: Props) => {
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
-    const handleSubmit = async (e: React.SubmitEvent) => {
+    const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (saving) return;
+
         if (!formData.full_name.trim() || !formData.role_id || (!user && (!formData.login.trim() || !formData.password))) {
             setError('Заполните все обязательные поля');
             return;
@@ -38,18 +46,29 @@ export const CreateUserModal = ({onClose, user}: Props) => {
 
         setSaving(true);
         setError(null);
-        const {full_name, login, password} = formData;
-        const fields = {full_name, role_id: Number(formData.role_id)};
+
+        const fields = {
+            full_name: formData.full_name.trim(),
+            role_id: Number(formData.role_id),
+        };
+
         try {
             if (user) {
-                await AdminService.updateUser(user.id, {...fields, password: password || undefined});
+                await AdminService.updateUser(user.id, {
+                    ...fields,
+                    password: formData.password || undefined,
+                });
                 void dispatch(fetchUsers());
             } else {
-                await dispatch(createUser({...fields, login, password})).unwrap();
+                await dispatch(createUser({
+                    ...fields,
+                    login: formData.login.trim(),
+                    password: formData.password,
+                })).unwrap();
             }
             onClose();
-        } catch (err: any) {
-            setError(user ? parseError(err).message : err?.message || 'Не удалось добавить сотрудника');
+        } catch (err) {
+            setError(user ? parseError(err).message : (err as Errors)?.message || 'Не удалось добавить сотрудника');
         } finally {
             setSaving(false);
         }
@@ -57,63 +76,69 @@ export const CreateUserModal = ({onClose, user}: Props) => {
 
     return (
         <div className="add_user_modal_container" onClick={onClose}>
-            <div className="add_user_modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '500px' }}>
+            <div className="add_user_modal" onClick={e => e.stopPropagation()}>
                 <div className="add_user_modal_header">
-                    <h2 className="add_user_modal_title">{user ? 'Изменить сотрудника' : 'Добавить сотрудника'}</h2>
+                    <h2 className="add_user_modal_title">
+                        {user ? 'Изменить сотрудника' : 'Добавить сотрудника'}
+                    </h2>
                     <button className="icon_btn" onClick={onClose}>✖</button>
                 </div>
 
-                <form onSubmit={handleSubmit} style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <form onSubmit={handleSubmit} className="modal_form">
                     <input
+                        name="full_name"
                         className="modal_input"
                         placeholder="ФИО сотрудника *"
                         value={formData.full_name}
-                        onChange={e => setFormData({...formData, full_name: e.target.value})}
+                        onChange={handleChange}
                         required
                     />
 
                     <input
+                        name="login"
                         className="modal_input"
                         placeholder="Логин *"
                         value={formData.login}
-                        onChange={e => setFormData({...formData, login: e.target.value})}
+                        onChange={handleChange}
                         required
                         readOnly={!!user}
                     />
 
                     <input
+                        name="password"
                         className="modal_input"
                         type="password"
                         placeholder={user ? 'Новый пароль (необязательно)' : 'Пароль (от 8 символов) *'}
                         value={formData.password}
-                        onChange={e => setFormData({...formData, password: e.target.value})}
+                        onChange={handleChange}
                         required={!user}
                         minLength={8}
                         maxLength={128}
                         autoComplete="new-password"
                     />
 
-                    <div>
-                        <label style={{ fontSize: '12px', color: 'var(--tpu-gray-text)', marginBottom: '4px', display: 'block' }}>Роль *</label>
+                    <label className="modal_field">
+                        <span>Роль *</span>
                         <select
-                            aria-label="Роль"
+                            name="role_id"
                             className="modal_input"
                             value={formData.role_id}
-                            onChange={e => setFormData({...formData, role_id: e.target.value})}
+                            onChange={handleChange}
                             required
                         >
                             <option value="">-- Выберите роль --</option>
-                            {user && !roles.some(role => role.id === user.role.id) &&
-                                <option value={user.role.id}>{user.role.name}</option>}
+                            {user && !roles.some(role => role.id === user.role.id) && (
+                                <option value={user.role.id}>{user.role.name}</option>
+                            )}
                             {roles.map(r => (
                                 <option key={r.id} value={r.id}>{r.name}</option>
                             ))}
                         </select>
-                    </div>
+                    </label>
 
-                    {error && <div style={{ color: 'var(--danger)', fontSize: '14px' }}>{error}</div>}
+                    {error && <div className="modal_error">{error}</div>}
 
-                    <button type="submit" className="btn btn_primary" disabled={saving} style={{ marginTop: '16px' }}>
+                    <button type="submit" className="btn btn_primary modal_submit" disabled={saving}>
                         {user ? 'Сохранить' : 'Создать сотрудника'}
                     </button>
                 </form>

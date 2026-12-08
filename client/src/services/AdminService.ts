@@ -16,6 +16,11 @@ import type {
 } from '~/models/api';
 import type { AxiosResponse } from 'axios';
 
+export interface SignupSettings {
+    enabled: boolean;
+    consent_text: string | null;
+}
+
 export class AdminService {
     static async listTerminals(): Promise<AxiosResponse<PageTerminalOut>> {
         return adminApi.get<PageTerminalOut>('/admin/terminals');
@@ -30,7 +35,7 @@ export class AdminService {
     }
 
     static async issueTerminalToken(id: number): Promise<AxiosResponse<TerminalTokenOut>> {
-        return adminApi.post<TerminalTokenOut>(`/admin/terminals/${id}/token`, undefined, {'axios-retry': {retries: 0}});
+        return adminApi.post<TerminalTokenOut>(`/admin/terminals/${id}/token`, undefined, { 'axios-retry': { retries: 0 } });
     }
 
     static async listPrinters(): Promise<AxiosResponse<PagePrinterAdminOut>> {
@@ -46,10 +51,9 @@ export class AdminService {
     }
 
     static async issuePrinterToken(id: number): Promise<AxiosResponse<PrinterTokenOut>> {
-        return adminApi.post<PrinterTokenOut>(`/admin/printers/${id}/token`, undefined, {'axios-retry': {retries: 0}});
+        return adminApi.post<PrinterTokenOut>(`/admin/printers/${id}/token`, undefined, { 'axios-retry': { retries: 0 } });
     }
 
-    /** Одноразовый код для агента печати; в панели показывается один раз. */
     static async issuePrinterPairingCode(id: number): Promise<AxiosResponse<PrinterPairingCodeOut>> {
         return adminApi.post<PrinterPairingCodeOut>(`/admin/printers/${id}/pairing-code`);
     }
@@ -57,17 +61,17 @@ export class AdminService {
     static async listTerminalPairings(
         conferenceId: number | null, status?: string,
     ): Promise<AxiosResponse<TerminalPairingAdminOut[]>> {
-        const params: {limit: number; status?: string; conference_id?: number} = {limit: 50};
+        const params: { limit: number; status?: string; conference_id?: number } = { limit: 50 };
         if (conferenceId !== null) params.conference_id = conferenceId;
         if (status) params.status = status;
-        return adminApi.get<TerminalPairingAdminOut[]>('/admin/terminal-pairings', {params});
+        return adminApi.get<TerminalPairingAdminOut[]>('/admin/terminal-pairings', { params });
     }
 
     static async approveTerminalPairing(
         pairingId: number, data: TerminalPairingApproveIn,
     ): Promise<AxiosResponse<TerminalPairingAdminOut>> {
         return adminApi.post<TerminalPairingAdminOut>(
-            `/admin/terminal-pairings/${pairingId}/approve`, data, {'axios-retry': {retries: 0}},
+            `/admin/terminal-pairings/${pairingId}/approve`, data, { 'axios-retry': { retries: 0 } },
         );
     }
 
@@ -113,5 +117,16 @@ export class AdminService {
 
     static async listPermissions(): Promise<AxiosResponse<PermissionOut[]>> {
         return adminApi.get<PermissionOut[]>('/admin/permissions');
+    }
+
+    static async getSignupSettings(conferenceId: number): Promise<AxiosResponse<SignupSettings>> {
+        return adminApi.get<SignupSettings>(`/admin/conferences/${conferenceId}/signup`);
+    }
+
+    static async saveSignupSettings(
+        conferenceId: number,
+        data: { enabled: boolean; consent_text?: string }
+    ): Promise<AxiosResponse<SignupSettings>> {
+        return adminApi.put<SignupSettings>(`/admin/conferences/${conferenceId}/signup`, data);
     }
 }

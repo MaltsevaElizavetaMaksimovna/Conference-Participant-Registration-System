@@ -1,16 +1,18 @@
-import React, {useState} from 'react';
-import {useAppDispatch, useAppSelector} from '~/hooks/redux';
-import {createTerminal, fetchTerminals} from '~/store/reducers/SettingsSlice';
-import type {TerminalOut} from '~/models/api';
-import {AdminService} from '~/services/AdminService';
-import {parseError} from '~/utils/ParseError';
+import { useState } from 'react';
+import type { ChangeEvent, SubmitEvent } from 'react';
+import { useAppDispatch, useAppSelector } from '~/hooks/redux';
+import { createTerminal, fetchTerminals } from '~/store/reducers/SettingsSlice';
+import type { TerminalOut } from '~/models/api';
+import type { Errors } from '~/models/Errors';
+import { AdminService } from '~/services/AdminService';
+import { parseError } from '~/utils/ParseError';
 
 interface Props {
     onClose: () => void;
     terminal?: TerminalOut;
 }
 
-export const CreateTerminalModal = ({onClose, terminal}: Props) => {
+export const CreateTerminalModal = ({ onClose, terminal }: Props) => {
     const dispatch = useAppDispatch();
     const printers = useAppSelector(state => state.settingsReducer.printers);
     const conferences = useAppSelector(state => state.conferenceReducer.staffList);
@@ -25,9 +27,18 @@ export const CreateTerminalModal = ({onClose, terminal}: Props) => {
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
-    const handleSubmit = async (e: React.SubmitEvent) => {
+    const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+        const { name, value, type, checked } = e.target as HTMLInputElement;
+        setFormData(prev => ({
+            ...prev,
+            [name]: type === 'checkbox' ? checked : value,
+        }));
+    };
+
+    const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (saving) return;
+
         if (!formData.name.trim()) {
             setError('Название терминала обязательно');
             return;
@@ -35,11 +46,14 @@ export const CreateTerminalModal = ({onClose, terminal}: Props) => {
 
         setSaving(true);
         setError(null);
+
         const input = {
-            ...formData,
+            name: formData.name.trim(),
             conference_id: formData.conference_id ? Number(formData.conference_id) : null,
             printer_id: formData.printer_id ? Number(formData.printer_id) : null,
+            enabled: formData.enabled,
         };
+
         try {
             if (terminal) {
                 await AdminService.updateTerminal(terminal.id, input);
@@ -48,8 +62,8 @@ export const CreateTerminalModal = ({onClose, terminal}: Props) => {
                 await dispatch(createTerminal(input)).unwrap();
             }
             onClose();
-        } catch (err: any) {
-            setError(terminal ? parseError(err).message : err?.message || 'Не удалось добавить терминал');
+        } catch (err) {
+            setError(terminal ? parseError(err).message : (err as Errors)?.message || 'Не удалось добавить терминал');
         } finally {
             setSaving(false);
         }
@@ -57,76 +71,74 @@ export const CreateTerminalModal = ({onClose, terminal}: Props) => {
 
     return (
         <div className="add_user_modal_container" onClick={onClose}>
-            <div className="add_user_modal" onClick={e => e.stopPropagation()} style={{maxWidth: '500px'}}>
+            <div className="add_user_modal" onClick={e => e.stopPropagation()}>
                 <div className="add_user_modal_header">
-                    <h2 className="add_user_modal_title">{terminal ? 'Изменить терминал' : 'Добавить терминал'}</h2>
+                    <h2 className="add_user_modal_title">
+                        {terminal ? 'Изменить терминал' : 'Добавить терминал'}
+                    </h2>
                     <button className="icon_btn" onClick={onClose}>✖</button>
                 </div>
 
-                <form onSubmit={handleSubmit}
-                      style={{padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px'}}>
+                <form onSubmit={handleSubmit} className="modal_form">
                     <input
+                        name="name"
                         className="modal_input"
                         placeholder="Название (например, Терминал 1) *"
                         value={formData.name}
-                        onChange={e => setFormData({...formData, name: e.target.value})}
+                        onChange={handleChange}
                         required
                     />
 
-                    <div>
-                        <label style={{
-                            fontSize: '12px',
-                            color: 'var(--tpu-gray-text)',
-                            marginBottom: '4px',
-                            display: 'block'
-                        }}>Конференция терминала</label>
+                    <label className="modal_field">
+                        <span>Конференция терминала</span>
                         <select
-                            aria-label="Конференция терминала"
+                            name="conference_id"
                             className="modal_input"
                             value={formData.conference_id}
-                            onChange={e => setFormData({...formData, conference_id: e.target.value})}
+                            onChange={handleChange}
                         >
                             <option value="">-- Не привязан --</option>
                             {conferences.map(conference => (
-                                <option key={conference.id} value={conference.id}>{conference.title}</option>
+                                <option key={conference.id} value={conference.id}>
+                                    {conference.title}
+                                </option>
                             ))}
                         </select>
-                    </div>
+                    </label>
 
-                    <div>
-                        <label style={{
-                            fontSize: '12px',
-                            color: 'var(--tpu-gray-text)',
-                            marginBottom: '4px',
-                            display: 'block'
-                        }}>Привязанный принтер</label>
+                    <label className="modal_field">
+                        <span>Привязанный принтер</span>
                         <select
-                            aria-label="Привязанный принтер"
+                            name="printer_id"
                             className="modal_input"
                             value={formData.printer_id}
-                            onChange={e => setFormData({...formData, printer_id: e.target.value})}
+                            onChange={handleChange}
                         >
                             <option value="">-- Не привязан --</option>
-                            {terminal?.printer_id && !printers.some(printer => printer.id === terminal.printer_id) &&
-                                <option value={terminal.printer_id}>Текущий принтер №{terminal.printer_id}</option>}
+                            {terminal?.printer_id && !printers.some(printer => printer.id === terminal.printer_id) && (
+                                <option value={terminal.printer_id}>
+                                    Текущий принтер №{terminal.printer_id}
+                                </option>
+                            )}
                             {printers.map(p => (
                                 <option key={p.id} value={p.id}>{p.name} ({p.status})</option>
                             ))}
                         </select>
-                    </div>
+                    </label>
 
-                    <label style={{display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer'}}>
+                    <label className="modal_checkbox">
                         <input
                             type="checkbox"
+                            name="enabled"
                             checked={formData.enabled}
-                            onChange={e => setFormData({...formData, enabled: e.target.checked})}
+                            onChange={handleChange}
                         />
                         Терминал включен (принимает коды)
                     </label>
 
-                    {error && <div style={{color: 'var(--danger)', fontSize: '14px'}}>{error}</div>}
+                    {error && <div className="modal_error">{error}</div>}
 
-                    <button type="submit" className="btn btn_primary" disabled={saving} style={{marginTop: '16px'}}>
+                    <button type="submit" className="btn btn_primary modal_submit" disabled={saving}>
                         {terminal ? 'Сохранить' : 'Добавить'}
                     </button>
                 </form>

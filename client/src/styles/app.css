@@ -30,6 +30,7 @@ body {
 h1 { font-size: 24px; margin-bottom: 8px; font-weight: 800; letter-spacing: -0.5px; }
 h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 600; }
 
+/* ========== ТЕРМИНАЛ ========== */
 .terminal_container {
     display: flex;
     flex-direction: column;
@@ -163,31 +164,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     width: 100%;
 }
 
-.btn {
-    padding: 18px 24px;
-    border: none;
-    font-size: 16px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s, border-color 0.15s;
-    font-family: inherit;
-    border-radius: 6px;
-    flex: 1;
-}
-
-.btn_primary {
-    background: var(--tpu-green);
-    color: var(--tpu-white);
-}
-.btn_primary:hover { background: var(--tpu-green-hover); }
-
-.btn_secondary {
-    background: var(--tpu-white);
-    color: var(--tpu-dark);
-    border: 1px solid var(--tpu-border);
-}
-.btn_secondary:hover { background: var(--tpu-gray-bg); border-color: var(--tpu-gray-text); }
-
 .terminal_spinner {
     width: 56px;
     height: 56px;
@@ -213,6 +189,100 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin-bottom: 24px;
 }
 
+/* Подключение терминала по коду конференции */
+.terminal_conference {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: center;
+    padding: 0 16px;
+}
+
+.terminal_conference_title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--tpu-dark);
+}
+
+.terminal_conference_meta {
+    font-size: 12px;
+    color: var(--tpu-gray-text);
+}
+
+.terminal_connect_form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    max-width: 420px;
+    text-align: left;
+}
+
+.terminal_connect_form label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tpu-gray-text);
+}
+
+.terminal_connect_input {
+    text-align: center;
+    font-size: 18px;
+    letter-spacing: 1px;
+}
+
+.terminal_connect_form .btn {
+    flex: none;
+}
+
+.terminal_connect_error {
+    color: var(--danger);
+    font-size: 14px;
+    margin: 0;
+}
+
+.terminal_connect_hint {
+    font-size: 13px;
+    color: var(--tpu-gray-text);
+    margin-top: 16px;
+    max-width: 420px;
+}
+
+/* ========== КНОПКИ ========== */
+.btn {
+    padding: 18px 24px;
+    border: none;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    font-family: inherit;
+    border-radius: 6px;
+    flex: 1;
+}
+
+.btn_primary {
+    background: var(--tpu-green);
+    color: var(--tpu-white);
+}
+.btn_primary:hover { background: var(--tpu-green-hover); }
+
+.btn_secondary {
+    background: var(--tpu-white);
+    color: var(--tpu-dark);
+    border: 1px solid var(--tpu-border);
+}
+.btn_secondary:hover { background: var(--tpu-gray-bg); border-color: var(--tpu-gray-text); }
+
+.btn_danger {
+    background: var(--danger);
+    color: var(--tpu-white);
+}
+.btn_danger:hover { background: #dc2626; }
+
+/* ========== АДМИНКА ========== */
 .admin_layout {
     display: grid;
     grid-template-columns: 260px 1fr;
@@ -322,18 +392,82 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     gap: 12px;
 }
 
+.admin_settings_title {
+    margin-bottom: 24px;
+}
+
+.settings_error {
+    color: var(--danger);
+    margin-bottom: 16px;
+}
+
+.settings_tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--tpu-border);
+    padding-bottom: 16px;
+}
+
+.settings_tab_header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.settings_tab_header .btn {
+    flex: none;
+    padding: 8px 16px;
+}
+
+.settings_hint {
+    font-size: 14px;
+    color: var(--tpu-gray-text);
+    margin-bottom: 16px;
+}
+
+.settings_table_sub {
+    font-size: 12px;
+    color: var(--tpu-gray-text);
+}
+
+.table_empty {
+    text-align: center;
+}
+
+/* ========== ПАНЕЛЬ ПРИНТЕРА ========== */
 .panel_printer {
-    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
 }
 
 .panel_printer label {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--tpu-dark);
     width: fit-content;
     max-width: 100%;
 }
 
+.panel_printer select.input {
+    min-width: 200px;
+    padding: 8px 12px;
+    font-size: 14px;
+}
+
+.panel_printer p[role="alert"] {
+    color: var(--danger);
+    font-size: 14px;
+    margin: 0;
+}
+
+/* ========== ПОИСК И ТАБЛИЦЫ ========== */
 .search_row {
     display: flex;
     gap: 12px;
@@ -399,6 +533,15 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     background: #FAFAFA;
 }
 
+.table_row_hover {
+    cursor: pointer;
+    transition: background 0.15s;
+}
+.table_row_hover:hover td {
+    background: #F4FBF7;
+}
+
+/* ========== БЕЙДЖИ ========== */
 .badge {
     display: inline-block;
     padding: 4px 12px;
@@ -422,6 +565,12 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     color: var(--tpu-gray-text);
 }
 
+.badge_danger {
+    background: #fee2e2;
+    color: #ef4444;
+}
+
+/* ========== ИКОНКИ-КНОПКИ ========== */
 .actions_cell {
     display: flex;
     gap: 8px;
@@ -446,6 +595,17 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     background: #F4FBF7;
 }
 
+.icon_btn_primary {
+    color: var(--tpu-green) !important;
+    border-color: var(--tpu-green) !important;
+}
+
+.icon_btn_danger {
+    color: var(--danger) !important;
+    border-color: var(--danger) !important;
+}
+
+/* ========== МОДАЛКИ (общие) ========== */
 .add_user_modal_container {
     position: fixed;
     top: 0;
@@ -470,6 +630,16 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     flex-direction: column;
 }
 
+.add_user_modal_lg {
+    max-width: 800px;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.add_user_modal_md {
+    max-width: 560px;
+}
+
 .add_user_modal_header {
     display: flex;
     justify-content: space-between;
@@ -486,23 +656,12 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin: 0;
 }
 
-.add_user_modal_close_btn {
-    cursor: pointer;
-    padding: 8px;
-    color: var(--tpu-gray-text);
-    border-radius: 6px;
-    transition: 0.2s;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+.modal_content {
+    padding: 24px;
 }
 
-.add_user_modal_close_btn:hover {
-    background: var(--tpu-gray-bg);
-    color: var(--danger);
-}
-
-.add_user_modal_main {
+.modal_form {
+    padding: 24px;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -529,113 +688,869 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     border-color: var(--danger);
 }
 
-.add_user_modal_add_btn {
-    color: white;
-    cursor: pointer;
-    font-size: 16px;
-    font-weight: 600;
-    text-align: center;
-    border-radius: 6px;
-    background-color: var(--tpu-green);
-    padding: 16px;
-    border: none;
-    margin-top: 16px;
-    transition: background-color 0.2s;
-    width: 100%;
-}
-
-.add_user_modal_add_btn:hover {
-    background: var(--tpu-green-hover);
-}
-
-.file_input_label {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    cursor: pointer;
-}
-
-.file_input {
-    display: none;
-}
-
-.file_input_btn {
-    display: inline-block;
-    padding: 10px 16px;
-    border-radius: 6px;
-    background-color: var(--tpu-green);
-    color: white;
-    font-size: 14px;
-    font-weight: 600;
-    transition: background-color 0.2s;
-}
-
-.file_input_label:hover .file_input_btn {
-    background-color: var(--tpu-green-hover);
-}
-
-.file_input_text {
-    font-size: 14px;
-    color: var(--tpu-gray-text);
-}
-
-/* Подключение терминала по коду конференции */
-.terminal_conference {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    text-align: center;
-    padding: 0 16px;
-}
-
-.terminal_conference_title {
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--tpu-dark);
-}
-
-.terminal_conference_meta {
-    font-size: 12px;
-    color: var(--tpu-gray-text);
-}
-
-.terminal_connect_form {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    width: 100%;
-    max-width: 420px;
-    text-align: left;
-}
-
-.terminal_connect_form label {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--tpu-gray-text);
-}
-
-.terminal_connect_input {
-    text-align: center;
-    font-size: 18px;
-    letter-spacing: 1px;
-}
-
-.terminal_connect_form .btn {
-    flex: none;
-}
-
-.terminal_connect_error {
+.modal_error {
     color: var(--danger);
     font-size: 14px;
+}
+
+.modal_submit {
+    margin-top: 16px;
+}
+
+.modal_hint {
+    margin-bottom: 16px;
+    color: var(--tpu-gray-text);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.modal_actions {
+    display: flex;
+    gap: 12px;
+}
+
+.modal_checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.modal_table_scroll {
+    max-height: 300px;
+    margin-bottom: 24px;
+}
+
+.modal_field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--tpu-gray-text);
+    flex: 1;
+}
+
+.modal_row {
+    display: flex;
+    gap: 12px;
+}
+
+.modal_grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px;
+}
+
+.modal_fieldset {
+    border: 1px solid var(--tpu-border);
+    border-radius: 6px;
+    padding: 12px;
     margin: 0;
 }
 
-.terminal_connect_hint {
+.modal_legend {
     font-size: 13px;
     color: var(--tpu-gray-text);
+    padding: 0 4px;
+}
+
+.modal_radio_group {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+.modal_radio_label {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.modal_stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.modal_warning {
+    color: var(--danger);
+    margin-bottom: 16px;
+    font-weight: bold;
+}
+
+.center {
+    text-align: center;
+}
+
+/* ========== ИМПОРТ ========== */
+.admin_import_page {
+    padding: 32px;
+    overflow: auto;
+}
+
+.admin_import_header {
+    margin-bottom: 24px;
+}
+
+.admin_import_title {
+    margin-bottom: 8px;
+    font-size: 24px;
+    font-weight: 800;
+}
+
+.admin_import_desc {
+    color: var(--tpu-gray-text);
+    font-size: 14px;
+}
+
+.import_card {
+    background: var(--tpu-white);
+    padding: 24px;
+    border-radius: 8px;
+    border: 1px solid var(--tpu-border);
+    margin-bottom: 24px;
+}
+
+.import_card:last-child {
+    margin-bottom: 0;
+}
+
+.import_card_title {
+    font-size: 18px;
+    margin-bottom: 16px;
+    color: var(--tpu-dark);
+    font-weight: 600;
+}
+
+.import_card_desc {
+    color: var(--tpu-gray-text);
+    margin-bottom: 16px;
+    font-size: 14px;
+}
+
+.import_actions {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.hidden_input {
+    display: none;
+}
+
+.btn_disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.import_error {
+    color: var(--danger);
+    margin-top: 12px;
+    font-size: 14px;
+}
+
+.import_stats {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+}
+
+.import_summary {
+    font-size: 16px;
+    font-weight: bold;
+    margin-bottom: 16px;
+}
+
+.import_section {
+    margin-bottom: 24px;
+}
+
+.import_section:last-child {
+    margin-bottom: 0;
+}
+
+.import_section_title {
+    margin-bottom: 8px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.text_danger { color: var(--danger); }
+.text_warn { color: var(--warn); }
+
+.import_list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.import_list_item {
+    font-size: 14px;
+    margin-bottom: 4px;
+    color: var(--tpu-dark);
+    line-height: 1.5;
+}
+
+.import_loading_text {
+    font-size: 14px;
+    color: var(--tpu-gray-text);
+}
+
+/* ========== ПУБЛИЧНЫЙ ПРОФИЛЬ ========== */
+.public-profile {
+    min-height: 100vh;
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    padding: clamp(16px, 5vw, 48px);
+}
+
+.public-profile__card {
+    width: min(100%, 440px);
+    min-width: 0;
+    padding: clamp(20px, 5vw, 36px);
+    background: var(--tpu-white);
+    border: 1px solid var(--tpu-border);
+    border-radius: var(--radius);
+    overflow-wrap: anywhere;
+}
+
+.public-profile__status {
+    color: var(--tpu-green-hover);
+    font-weight: 700;
+    margin-bottom: 16px;
+}
+
+.public-profile__photo, .public-profile__placeholder {
+    width: 100%;
+    margin-bottom: 20px;
+    border-radius: var(--radius);
+    background: var(--tpu-gray-bg);
+}
+
+.public-profile__photo {
+    display: block;
+    height: 240px;
+    object-fit: contain;
+}
+
+.public-profile__placeholder {
+    padding: 28px 12px;
+    text-align: center;
+}
+
+.public-profile dt {
+    color: var(--tpu-gray-text);
+    font-size: 0.9rem;
+    margin-top: 12px;
+}
+
+.public-profile button { margin-top: 12px; }
+
+/* ========== ОНЛАЙН-ЗАПИСЬ ========== */
+.participant-signup {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    min-height: 100vh;
+    padding: clamp(12px, 5vw, 48px);
+}
+
+.participant-signup__card {
+    width: min(100%, 680px);
+    min-width: 0;
+    padding: clamp(16px, 5vw, 36px);
+    border: 1px solid var(--tpu-border);
+    border-radius: var(--radius);
+    background: var(--tpu-white);
+    overflow-wrap: anywhere;
+}
+
+.participant-signup__form {
+    margin-top: 24px;
+}
+
+.participant-signup__form fieldset {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    min-width: 0;
+    border: 0;
+}
+
+.participant-signup__form input:not([type="checkbox"]) {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    margin-top: 4px;
+    border: 1px solid var(--tpu-gray-text);
+    border-radius: var(--radius);
+    font: inherit;
+}
+
+.participant-signup__form small {
+    color: var(--tpu-gray-text);
+}
+
+.participant-signup__consent {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    white-space: pre-wrap;
+}
+
+.participant-signup__consent input {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    accent-color: var(--tpu-green-hover);
+}
+
+.participant-signup__card .btn {
+    width: fit-content;
+    max-width: 100%;
+    min-height: 44px;
+    text-decoration: none;
+}
+
+.participant-signup__form button[type="submit"] {
+    grid-column: 1 / -1;
+}
+
+.participant-signup__card > button,
+.participant-signup__error + button {
+    margin-top: 12px;
+}
+
+.participant-signup__error {
+    margin-top: 12px;
+    color: #a32020;
+}
+
+.participant-signup__result {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    text-align: center;
+}
+
+.participant-signup__result img {
+    display: block;
+    width: min(100%, 240px);
+    height: auto;
+}
+
+@media (max-width: 560px) {
+    .participant-signup__form fieldset {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ========== НАСТРОЙКИ ЗАПИСИ ========== */
+.signup-settings {
+    width: min(calc(100% - 32px), 480px);
+    max-height: calc(100% - 32px);
+    margin: auto;
+    padding: 24px;
+    border: 1px solid var(--tpu-border);
+    border-radius: var(--radius);
+    color: var(--tpu-dark);
+    background: var(--tpu-white);
+    overflow-wrap: anywhere;
+}
+
+.signup-settings::backdrop {
+    background: rgb(0 0 0 / 45%);
+}
+
+.signup-settings > p,
+.signup-settings__link {
+    margin-bottom: 12px;
+}
+
+.signup-settings__link {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
     margin-top: 16px;
-    max-width: 420px;
+}
+
+.signup-settings__link a {
+    color: var(--tpu-green-hover);
+}
+
+.signup-settings__consent {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.signup-settings__consent textarea {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid var(--tpu-border);
+    border-radius: var(--radius);
+    color: inherit;
+    background: inherit;
+    font: inherit;
+    resize: vertical;
+}
+
+.signup-settings__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.signup-settings__error {
+    margin-top: 12px;
+    color: #a32020;
+}
+
+.signup-settings__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+}
+
+/* ========== РЕДАКТОР ШАБЛОНОВ ========== */
+.template_editor {
+    gap: 16px;
+    overflow-y: auto;
+}
+
+.template_editor > * { flex-shrink: 0; }
+
+.template_columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+    align-items: start;
+    gap: 16px;
+}
+
+.template_fields {
+    min-width: 0;
+    margin: 0 0 14px;
+    padding: 16px;
+    border: 1px solid var(--tpu-border);
+    border-radius: 8px;
+    background: var(--tpu-white);
+}
+
+.template_fields legend { padding: 0 6px; }
+.template_fields h3 { margin-top: 16px; }
+
+.template_grid {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
+    margin-bottom: 14px;
+}
+
+.template_grid label, .template_actions label:has(.input) {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-size: 14px;
+}
+
+.template_editor .input { width: 100%; min-width: 0; }
+
+.template_actions {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin: 8px 0;
+}
+
+.template_actions .btn { flex: 0 0 auto; padding-inline: 14px; }
+
+.template_preview {
+    display: block;
+    max-width: 100%;
+    max-height: 50vh;
+    object-fit: contain;
+    border: 1px solid var(--tpu-border);
+}
+
+.template_error { color: var(--danger); }
+.template_warnings { color: var(--warn); }
+.template_editor ul { padding-inline-start: 22px; overflow-wrap: anywhere; }
+.template_overflow { max-height: 220px; overflow-y: auto; }
+
+@media (max-width: 1100px) {
+    .template_columns { grid-template-columns: 1fr; }
+}
+
+/* ========== МОДАЛКА: КАРТОЧКА УЧАСТНИКА ========== */
+.participant_card_header {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+
+.participant_card_photo {
+    width: 120px;
+    height: 160px;
+    object-fit: cover;
+    border-radius: 8px;
+    flex-shrink: 0;
+}
+
+.participant_card_photo.placeholder {
+    background: var(--tpu-gray-bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    color: var(--tpu-gray-text);
+    text-align: center;
+}
+
+.participant_card_info {
+    flex: 1;
+}
+
+.participant_card_name {
+    margin-bottom: 8px;
+    font-size: 22px;
+}
+
+.participant_card_sub {
+    color: var(--tpu-gray-text);
+    font-size: 14px;
+    margin-bottom: 4px;
+}
+
+.participant_registration_box {
+    padding: 12px;
+    background: var(--tpu-gray-bg);
+    border-radius: 6px;
+    font-size: 14px;
+    margin-bottom: 24px;
+}
+
+.participant_extra_info {
+    margin-bottom: 24px;
+    font-size: 14px;
+}
+
+.participant_flags {
+    margin-bottom: 24px;
+}
+
+.participant_flags strong {
+    display: block;
+    margin-bottom: 8px;
+}
+
+.participant_flags_list {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.participant_actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--tpu-border);
+}
+
+.participant_history_title {
+    display: block;
+    margin-bottom: 12px;
+    font-size: 16px;
+}
+
+.participant_history_item {
+    font-size: 14px;
+    background: var(--tpu-gray-bg);
+    padding: 8px 12px;
+    border-radius: 4px;
+}
+
+/* ========== МОДАЛКА: РОЛИ ========== */
+.role_permissions_block {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.role_permissions_label {
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.role_permissions_list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* ========== МОДАЛКА: ТОКЕН ========== */
+.token_display {
+    background: var(--tpu-gray-bg);
+    padding: 16px;
+    border-radius: 6px;
+    font-family: monospace;
+    word-break: break-all;
+    margin-bottom: 16px;
+    color: var(--tpu-dark);
+}
+
+/* ========== МОДАЛКА: КОД ПОДКЛЮЧЕНИЯ ========== */
+.pairing_code_display {
+    background: var(--tpu-gray-bg);
+    padding: 24px;
+    border-radius: 6px;
+    font-family: monospace;
+    font-size: 28px;
+    letter-spacing: 4px;
+    text-align: center;
+    word-break: break-all;
+    margin-bottom: 16px;
+    color: var(--tpu-dark);
+}
+
+/* ========== НАСТРОЙКИ ОНЛАЙН-ЗАПИСИ (модалка) ========== */
+.signup_settings_consent {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+    font-size: 14px;
+    color: var(--tpu-gray-text);
+}
+
+.signup_settings_controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+.signup_settings_link {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+    font-size: 14px;
+    word-break: break-all;
+}
+
+.signup_settings_actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 24px;
+}
+
+
+/* ========== РЕДАКТОР ШАБЛОНОВ ========== */
+.template_editor {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+    padding: 32px 40px;
+    flex: 1;
+    min-height: 0;
+}
+
+.template_editor > * {
+    flex-shrink: 0;
+}
+
+/* Заголовок и ссылка "К списку конференций" */
+.template_editor > a {
+    font-size: 14px;
+    color: var(--tpu-gray-text);
+    text-decoration: none;
+    margin-bottom: 8px;
+    display: inline-block;
+}
+.template_editor > a:hover {
+    color: var(--tpu-green);
+    text-decoration: underline;
+}
+
+.template_editor > h1 {
+    margin-bottom: 4px;
+}
+
+.template_editor > p {
+    color: var(--tpu-gray-text);
+    margin-bottom: 16px;
+}
+
+/* Верхняя панель с селектом и кнопкой */
+.template_actions {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin: 8px 0;
+}
+
+.template_actions label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tpu-gray-text);
+    min-width: 250px;
+}
+
+.template_actions .input {
+    width: 100%;
+}
+
+.template_actions .btn {
+    flex: 0 0 auto;
+    padding: 10px 16px;
+}
+
+/* Сетка колонок (форма + предпросмотр) */
+.template_columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+    align-items: start;
+    gap: 24px;
+    margin-top: 16px;
+}
+
+/* Блоки полей */
+.template_fields {
+    min-width: 0;
+    margin: 0 0 14px;
+    padding: 16px;
+    border: 1px solid var(--tpu-border);
+    border-radius: 8px;
+    background: var(--tpu-white);
+}
+
+.template_fields legend {
+    padding: 0 6px;
+    font-weight: 600;
+}
+
+.template_fields h3 {
+    margin-top: 16px;
+    margin-bottom: 12px;
+}
+
+/* Сетка для инпутов внутри полей */
+.template_grid {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
+    margin-bottom: 14px;
+}
+
+.template_grid label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--tpu-gray-text);
+}
+
+.template_editor .input {
+    width: 100%;
+    min-width: 0;
+}
+
+/* Предпросмотр */
+.template_preview {
+    display: block;
+    max-width: 100%;
+    max-height: 50vh;
+    object-fit: contain;
+    border: 1px solid var(--tpu-border);
+    border-radius: 8px;
+    background: var(--tpu-gray-bg);
+}
+
+/* Сообщения */
+.template_error {
+    color: var(--danger);
+    font-size: 14px;
+    margin-top: 8px;
+}
+
+.template_notice {
+    color: var(--tpu-green);
+    font-size: 14px;
+    margin-top: 8px;
+}
+
+.template_warnings {
+    color: var(--warn);
+    padding-inline-start: 22px;
+    overflow-wrap: anywhere;
+    margin-bottom: 16px;
+}
+
+.template_overflow {
+    max-height: 220px;
+    overflow-y: auto;
+    padding-inline-start: 22px;
+}
+
+/* Адаптивность */
+@media (max-width: 1100px) {
+    .template_columns {
+        grid-template-columns: 1fr;
+    }
+}
+
+.template_checkbox {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px;
+    font-size: 14px;
+    cursor: pointer;
+    user-select: none;
+    grid-column: 1 / -1;
+}
+
+.template_checkbox input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.template_actions_bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--tpu-border);
+}
+
+.template_actions_right {
+    display: flex;
+    gap: 12px;
+    margin-left: auto;
 }

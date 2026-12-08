@@ -1,5 +1,5 @@
-import {createAsyncThunk, createSlice} from '@reduxjs/toolkit';
-import {parseError} from '~/utils/ParseError';
+import { createAsyncThunk, createSlice, isAnyOf } from '@reduxjs/toolkit';
+import { parseError } from '~/utils/ParseError';
 import type {
     TerminalOut,
     PrinterAdminOut,
@@ -9,10 +9,11 @@ import type {
     TerminalIn,
     TerminalTokenOut, PrinterIn, UserCreateIn, RoleIn,
     TerminalPairingAdminOut, TerminalPairingApproveIn,
+    PrinterTokenOut,
 } from '~/models/api';
-import {AdminService} from "~/services/AdminService";
+import { AdminService, type SignupSettings } from "~/services/AdminService";
 import ConferenceService from "~/services/ConferenceService";
-import type {Errors} from "~/models/Errors";
+import type { Errors } from "~/models/Errors";
 
 interface SettingsState {
     terminals: TerminalOut[];
@@ -21,20 +22,21 @@ interface SettingsState {
     roles: RoleOut[];
     permissions: PermissionOut[];
 
-    /** Заявки терминалов на подключение; фильтр — по выбранной конференции. */
     pairings: TerminalPairingAdminOut[];
     pairingsStatus: 'idle' | 'loading' | 'success' | 'error';
     pairingsError: Errors | null;
+
+    signupSettings: SignupSettings | null;
+    signupSettingsStatus: 'idle' | 'loading' | 'success' | 'error';
+    signupSettingsError: Errors | null;
 
     status: 'idle' | 'loading' | 'success' | 'error';
     actionStatus: 'idle' | 'loading' | 'success' | 'error';
     error: Errors | null;
 
     lastIssuedToken: string | null;
-    /** Код подключения конференции; показывается один раз. */
-    conferenceCode: {conferenceId: number; code: string} | null;
-    /** Код подключения агента печати; показывается один раз. */
-    printerCode: {printerId: number; code: string; expiresAt: string} | null;
+    conferenceCode: { conferenceId: number; code: string } | null;
+    printerCode: { printerId: number; code: string; expiresAt: string } | null;
 }
 
 const initialState: SettingsState = {
@@ -48,6 +50,10 @@ const initialState: SettingsState = {
     pairingsStatus: 'idle',
     pairingsError: null,
 
+    signupSettings: null,
+    signupSettingsStatus: 'idle',
+    signupSettingsError: null,
+
     status: 'idle',
     actionStatus: 'idle',
     error: null,
@@ -59,7 +65,7 @@ const initialState: SettingsState = {
 
 export const fetchTerminals = createAsyncThunk(
     'settings/fetchTerminals',
-    async (_, {rejectWithValue}) => {
+    async (_, { rejectWithValue }) => {
         try {
             const res = await AdminService.listTerminals();
             return res.data.items;
@@ -70,8 +76,7 @@ export const fetchTerminals = createAsyncThunk(
 
 export const fetchPrinters = createAsyncThunk(
     'settings/fetchPrinters',
-
-    async (_, {rejectWithValue}) => {
+    async (_, { rejectWithValue }) => {
         try {
             const res = await AdminService.listPrinters();
             return res.data.items;
@@ -82,7 +87,7 @@ export const fetchPrinters = createAsyncThunk(
 
 export const fetchUsers = createAsyncThunk(
     'settings/fetchUsers',
-    async (_, {rejectWithValue}) => {
+    async (_, { rejectWithValue }) => {
         try {
             const res = await AdminService.listUsers();
             return res.data.items;
@@ -93,7 +98,7 @@ export const fetchUsers = createAsyncThunk(
 
 export const fetchRoles = createAsyncThunk(
     'settings/fetchRoles',
-    async (_, {rejectWithValue}) => {
+    async (_, { rejectWithValue }) => {
         try {
             const res = await AdminService.listRoles();
             return res.data.items;
@@ -104,7 +109,7 @@ export const fetchRoles = createAsyncThunk(
 
 export const fetchPermissions = createAsyncThunk(
     'settings/fetchPermissions',
-    async (_, {rejectWithValue}) => {
+    async (_, { rejectWithValue }) => {
         try {
             const res = await AdminService.listPermissions();
             return res.data;
@@ -119,7 +124,7 @@ export const createTerminal = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'settings/createTerminal',
-    async (data, {rejectWithValue, dispatch}) => {
+    async (data, { rejectWithValue, dispatch }) => {
         try {
             const res = await AdminService.createTerminal(data);
             dispatch(fetchTerminals());
@@ -136,7 +141,7 @@ export const issueTerminalToken = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'settings/issueTerminalToken',
-    async (id, {rejectWithValue}) => {
+    async (id, { rejectWithValue }) => {
         try {
             const res = await AdminService.issueTerminalToken(id);
             return res.data;
@@ -145,13 +150,14 @@ export const issueTerminalToken = createAsyncThunk<
         }
     }
 );
+
 export const createPrinter = createAsyncThunk<
     PrinterAdminOut,
     PrinterIn,
     { rejectValue: Errors }
 >(
     'settings/createPrinter',
-    async (data, {rejectWithValue, dispatch}) => {
+    async (data, { rejectWithValue, dispatch }) => {
         try {
             const res = await AdminService.createPrinter(data);
             dispatch(fetchPrinters());
@@ -168,10 +174,10 @@ export const createUser = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'settings/createUser',
-    async (data, {rejectWithValue, dispatch}) => {
+    async (data, { rejectWithValue, dispatch }) => {
         try {
             const res = await AdminService.createUser(data);
-            dispatch(fetchUsers()); // Обновляем список
+            dispatch(fetchUsers());
             return res.data;
         } catch (e) {
             return rejectWithValue(parseError(e));
@@ -184,7 +190,7 @@ export const blockUser = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'settings/blockUser',
-    async (id, {rejectWithValue, dispatch}) => {
+    async (id, { rejectWithValue, dispatch }) => {
         try {
             const res = await AdminService.blockUser(id);
             dispatch(fetchUsers());
@@ -200,7 +206,7 @@ export const unblockUser = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'settings/unblockUser',
-    async (id, {rejectWithValue, dispatch}) => {
+    async (id, { rejectWithValue, dispatch }) => {
         try {
             const res = await AdminService.unblockUser(id);
             dispatch(fetchUsers());
@@ -216,7 +222,7 @@ export const createRole = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'settings/createRole',
-    async (data, {rejectWithValue, dispatch}) => {
+    async (data, { rejectWithValue, dispatch }) => {
         try {
             const res = await AdminService.createRole(data);
             dispatch(fetchRoles());
@@ -232,7 +238,7 @@ export const updateRole = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'settings/updateRole',
-    async ({id, data}, {rejectWithValue, dispatch}) => {
+    async ({ id, data }, { rejectWithValue, dispatch }) => {
         try {
             const res = await AdminService.updateRole(id, data);
             dispatch(fetchRoles());
@@ -248,7 +254,7 @@ export const deleteRole = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'settings/deleteRole',
-    async (id, {rejectWithValue, dispatch}) => {
+    async (id, { rejectWithValue, dispatch }) => {
         try {
             await AdminService.deleteRole(id);
             dispatch(fetchRoles());
@@ -259,11 +265,11 @@ export const deleteRole = createAsyncThunk<
 
 export const fetchPairings = createAsyncThunk<
     TerminalPairingAdminOut[],
-    {conferenceId: number | null; status?: string},
+    { conferenceId: number | null; status?: string },
     { rejectValue: Errors }
 >(
     'settings/fetchPairings',
-    async ({conferenceId, status}, {rejectWithValue}) => {
+    async ({ conferenceId, status }, { rejectWithValue }) => {
         try {
             const res = await AdminService.listTerminalPairings(conferenceId, status);
             return res.data;
@@ -272,16 +278,32 @@ export const fetchPairings = createAsyncThunk<
         }
     });
 
+export const issuePrinterToken = createAsyncThunk<
+    PrinterTokenOut,
+    number,
+    { rejectValue: Errors }
+>(
+    'settings/issuePrinterToken',
+    async (id, { rejectWithValue }) => {
+        try {
+            const res = await AdminService.issuePrinterToken(id);
+            return res.data;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+);
+
 export const approvePairing = createAsyncThunk<
     TerminalPairingAdminOut,
-    {pairingId: number; conferenceId: number | null; data: TerminalPairingApproveIn},
+    { pairingId: number; conferenceId: number | null; data: TerminalPairingApproveIn },
     { rejectValue: Errors }
 >(
     'settings/approvePairing',
-    async ({pairingId, conferenceId, data}, {rejectWithValue, dispatch}) => {
+    async ({ pairingId, conferenceId, data }, { rejectWithValue, dispatch }) => {
         try {
             const res = await AdminService.approveTerminalPairing(pairingId, data);
-            void dispatch(fetchPairings({conferenceId}));
+            void dispatch(fetchPairings({ conferenceId }));
             void dispatch(fetchTerminals());
             void dispatch(fetchPrinters());
             return res.data;
@@ -292,48 +314,80 @@ export const approvePairing = createAsyncThunk<
 
 export const rejectPairing = createAsyncThunk<
     void,
-    {pairingId: number; conferenceId: number | null},
+    { pairingId: number; conferenceId: number | null },
     { rejectValue: Errors }
 >(
     'settings/rejectPairing',
-    async ({pairingId, conferenceId}, {rejectWithValue, dispatch}) => {
+    async ({ pairingId, conferenceId }, { rejectWithValue, dispatch }) => {
         try {
             await AdminService.rejectTerminalPairing(pairingId);
-            void dispatch(fetchPairings({conferenceId}));
+            void dispatch(fetchPairings({ conferenceId }));
         } catch (e) {
             return rejectWithValue(parseError(e));
         }
     });
 
 export const issueConferenceCode = createAsyncThunk<
-    {conferenceId: number; code: string},
+    { conferenceId: number; code: string },
     number,
     { rejectValue: Errors }
 >(
     'settings/issueConferenceCode',
-    async (conferenceId, {rejectWithValue}) => {
+    async (conferenceId, { rejectWithValue }) => {
         try {
             const res = await ConferenceService.issuePairingCode(conferenceId);
-            return {conferenceId, code: res.data.code};
+            return { conferenceId, code: res.data.code };
         } catch (e) {
             return rejectWithValue(parseError(e));
         }
     });
 
 export const issuePrinterCode = createAsyncThunk<
-    {printerId: number; code: string; expiresAt: string},
+    { printerId: number; code: string; expiresAt: string },
     number,
     { rejectValue: Errors }
 >(
     'settings/issuePrinterCode',
-    async (printerId, {rejectWithValue}) => {
+    async (printerId, { rejectWithValue }) => {
         try {
             const res = await AdminService.issuePrinterPairingCode(printerId);
-            return {printerId, code: res.data.code, expiresAt: res.data.expires_at};
+            return { printerId, code: res.data.code, expiresAt: res.data.expires_at };
         } catch (e) {
             return rejectWithValue(parseError(e));
         }
     });
+
+export const fetchSignupSettings = createAsyncThunk<
+    SignupSettings,
+    number,
+    { rejectValue: Errors }
+>(
+    'settings/fetchSignupSettings',
+    async (conferenceId, { rejectWithValue }) => {
+        try {
+            const res = await AdminService.getSignupSettings(conferenceId);
+            return res.data;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+);
+
+export const saveSignupSettings = createAsyncThunk<
+    SignupSettings,
+    { conferenceId: number; enabled: boolean; consent_text?: string },
+    { rejectValue: Errors }
+>(
+    'settings/saveSignupSettings',
+    async ({ conferenceId, enabled, consent_text }, { rejectWithValue }) => {
+        try {
+            const res = await AdminService.saveSignupSettings(conferenceId, { enabled, consent_text });
+            return res.data;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+);
 
 export const settingsSlice = createSlice({
     name: 'settings',
@@ -358,7 +412,8 @@ export const settingsSlice = createSlice({
             state.pairingsError = null;
         }
     },
-    extraReducers: (builder) => {
+        extraReducers: (builder) => {
+        // --- Все addCase идут СНАЧАЛА ---
         builder.addCase(fetchTerminals.fulfilled, (state, action) => {
             state.terminals = action.payload;
         });
@@ -375,92 +430,6 @@ export const settingsSlice = createSlice({
             state.permissions = action.payload;
         });
 
-        builder.addCase(createTerminal.pending, (state) => {
-            state.actionStatus = 'loading';
-            state.error = null;
-        });
-        builder.addCase(createTerminal.fulfilled, (state) => {
-            state.actionStatus = 'success';
-        });
-        builder.addCase(createTerminal.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
-
-        builder.addCase(createPrinter.pending, (state) => {
-            state.actionStatus = 'loading';
-            state.error = null;
-        });
-        builder.addCase(createPrinter.fulfilled, (state) => {
-            state.actionStatus = 'success';
-        });
-        builder.addCase(createPrinter.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
-
-        builder.addCase(issueTerminalToken.pending, (state) => {
-            state.actionStatus = 'loading';
-            state.error = null;
-        });
-        builder.addCase(issueTerminalToken.fulfilled, (state, action) => {
-            state.actionStatus = 'success';
-            state.lastIssuedToken = action.payload.token;
-        });
-        builder.addCase(issueTerminalToken.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
-
-        builder.addCase(createUser.pending, (state) => {
-            state.actionStatus = 'loading';
-            state.error = null;
-        });
-        builder.addCase(createUser.fulfilled, (state) => {
-            state.actionStatus = 'success';
-        });
-        builder.addCase(createUser.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
-
-        builder.addCase(blockUser.fulfilled, (state) => {
-            state.actionStatus = 'success';
-        });
-        builder.addCase(blockUser.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
-        builder.addCase(unblockUser.fulfilled, (state) => {
-            state.actionStatus = 'success';
-        });
-        builder.addCase(unblockUser.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
-
-        builder.addCase(createRole.fulfilled, (state) => {
-            state.actionStatus = 'success';
-        });
-        builder.addCase(updateRole.fulfilled, (state) => {
-            state.actionStatus = 'success';
-        });
-        builder.addCase(deleteRole.fulfilled, (state) => {
-            state.actionStatus = 'success';
-        });
-        builder.addCase(createRole.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
-        builder.addCase(updateRole.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
-        builder.addCase(deleteRole.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
-
         builder.addCase(fetchPairings.pending, (state) => {
             state.pairingsStatus = 'loading';
             state.pairingsError = null;
@@ -474,55 +443,96 @@ export const settingsSlice = createSlice({
             state.pairingsError = action.payload ?? null;
         });
 
-        builder.addCase(approvePairing.pending, (state) => {
-            state.actionStatus = 'loading';
-            state.error = null;
+        builder.addCase(fetchSignupSettings.pending, (state) => {
+            state.signupSettingsStatus = 'loading';
+            state.signupSettingsError = null;
         });
-        builder.addCase(approvePairing.fulfilled, (state) => {
-            state.actionStatus = 'success';
+        builder.addCase(fetchSignupSettings.fulfilled, (state, action) => {
+            state.signupSettingsStatus = 'success';
+            state.signupSettings = action.payload;
         });
-        builder.addCase(approvePairing.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
-
-        builder.addCase(rejectPairing.pending, (state) => {
-            state.actionStatus = 'loading';
-            state.error = null;
-        });
-        builder.addCase(rejectPairing.fulfilled, (state) => {
-            state.actionStatus = 'success';
-        });
-        builder.addCase(rejectPairing.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
+        builder.addCase(fetchSignupSettings.rejected, (state, action) => {
+            state.signupSettingsStatus = 'error';
+            state.signupSettingsError = action.payload ?? null;
         });
 
-        builder.addCase(issueConferenceCode.pending, (state) => {
-            state.actionStatus = 'loading';
-            state.error = null;
+        builder.addCase(saveSignupSettings.pending, (state) => {
+            state.signupSettingsStatus = 'loading';
+            state.signupSettingsError = null;
         });
+        builder.addCase(saveSignupSettings.fulfilled, (state, action) => {
+            state.signupSettingsStatus = 'success';
+            state.signupSettings = action.payload;
+        });
+        builder.addCase(saveSignupSettings.rejected, (state, action) => {
+            state.signupSettingsStatus = 'error';
+            state.signupSettingsError = action.payload ?? null;
+        });
+
+        builder.addCase(issueTerminalToken.fulfilled, (state, action) => {
+            state.actionStatus = 'success';
+            state.lastIssuedToken = action.payload.token;
+        });
+
+        builder.addCase(issuePrinterToken.fulfilled, (state) => {
+            state.actionStatus = 'success';
+        });
+
         builder.addCase(issueConferenceCode.fulfilled, (state, action) => {
             state.actionStatus = 'success';
-            state.conferenceCode = {conferenceId: action.payload.conferenceId, code: action.payload.code};
-        });
-        builder.addCase(issueConferenceCode.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
+            state.conferenceCode = {
+                conferenceId: action.payload.conferenceId,
+                code: action.payload.code
+            };
         });
 
-        builder.addCase(issuePrinterCode.pending, (state) => {
-            state.actionStatus = 'loading';
-            state.error = null;
-        });
         builder.addCase(issuePrinterCode.fulfilled, (state, action) => {
             state.actionStatus = 'success';
             state.printerCode = action.payload;
         });
-        builder.addCase(issuePrinterCode.rejected, (state, action) => {
-            state.actionStatus = 'error';
-            state.error = action.payload ?? null;
-        });
+
+        // --- Теперь addMatcher (они идут ПОСЛЕ всех addCase) ---
+        builder.addMatcher(
+            isAnyOf(
+                createTerminal.pending, createPrinter.pending, createUser.pending,
+                createRole.pending, updateRole.pending, deleteRole.pending,
+                approvePairing.pending, rejectPairing.pending,
+                issueConferenceCode.pending, issuePrinterCode.pending,
+                blockUser.pending, unblockUser.pending, issueTerminalToken.pending,
+                issuePrinterToken.pending
+            ),
+            (state) => {
+                state.actionStatus = 'loading';
+                state.error = null;
+            }
+        );
+
+        builder.addMatcher(
+            isAnyOf(
+                createTerminal.rejected, createPrinter.rejected, createUser.rejected,
+                createRole.rejected, updateRole.rejected, deleteRole.rejected,
+                approvePairing.rejected, rejectPairing.rejected,
+                issueConferenceCode.rejected, issuePrinterCode.rejected,
+                blockUser.rejected, unblockUser.rejected, issueTerminalToken.rejected,
+                issuePrinterToken.rejected
+            ),
+            (state, action) => {
+                state.actionStatus = 'error';
+                state.error = action.payload ?? null;
+            }
+        );
+
+        builder.addMatcher(
+            isAnyOf(
+                createTerminal.fulfilled, createPrinter.fulfilled, createUser.fulfilled,
+                createRole.fulfilled, updateRole.fulfilled, deleteRole.fulfilled,
+                approvePairing.fulfilled, rejectPairing.fulfilled,
+                blockUser.fulfilled, unblockUser.fulfilled
+            ),
+            (state) => {
+                state.actionStatus = 'success';
+            }
+        );
     },
 });
 

@@ -2,7 +2,6 @@ import {useEffect} from 'react';
 import {useAppDispatch} from '~/hooks/redux';
 import {scanCode} from '~/store/reducers/TerminalSlice';
 
-// USB-сканер передаёт физические клавиши US-клавиатуры даже при русской раскладке Windows.
 const punctuation: Record<string, string> = {
     Minus: '-_', Equal: '=+', BracketLeft: '[{', BracketRight: ']}',
     Backslash: '\\|', Semicolon: ';:', Quote: "'\"", Backquote: '`~',
