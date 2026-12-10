@@ -53,7 +53,7 @@ class SignupMailWorker:
                 .join(Conference, Conference.id == ParticipantSignup.conference_id)
                 .where(
                     ParticipantSignup.mail_status == "pending",
-                    ParticipantSignup.mail_next_at <= func.now(),
+                    ParticipantSignup.mail_next_at <= func.statement_timestamp(),
                 )
                 .order_by(ParticipantSignup.mail_next_at, ParticipantSignup.participant_id)
                 .limit(1)

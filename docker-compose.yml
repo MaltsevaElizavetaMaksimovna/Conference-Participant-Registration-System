@@ -24,6 +24,7 @@ services:
       RS_DATABASE_URL: postgresql+psycopg://regsys:${POSTGRES_PASSWORD:-regsys}@db:5432/regsys
       RS_SECRET_KEY: ${RS_SECRET_KEY:-dev-secret-change-me}
       RS_CORS_ORIGINS: ${RS_CORS_ORIGINS:-http://localhost:5173}
+      RS_PUBLIC_BASE_URL: ${RS_PUBLIC_BASE_URL:-}
     ports:
       - "8000:8000"
     depends_on:
