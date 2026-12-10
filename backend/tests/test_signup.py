@@ -163,6 +163,12 @@ async def test_signup_to_terminal_and_mail(
             raise OSError("Temporary SMTP error")
 
     monkeypatch.setattr(worker, "send_message", smtp)
+    # Имитируем запись, срок которой наступил уже после начала транзакции.
+    # now() всё ещё возвращает время начала, несмотря на истекший срок.
+    tx_started = await db.scalar(select(func.transaction_timestamp()))
+    assert tx_started is not None
+    signup.mail_next_at = tx_started + timedelta(milliseconds=10)
+    await db.execute(select(func.pg_sleep(0.02)))
     await db.commit()
     assert db.bind is not None
     sessions = async_sessionmaker(bind=db.bind, join_transaction_mode="create_savepoint")
