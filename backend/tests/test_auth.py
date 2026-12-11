@@ -227,6 +227,42 @@ async def test_successful_login_resets_failures(anon: httpx.AsyncClient, db: Asy
         assert (await anon.post("/api/auth/login", json=bad)).status_code == 401
 
 
+async def test_failed_logins_are_limited_per_ip_across_logins(
+    app: FastAPI, anon: httpx.AsyncClient
+) -> None:
+    app.state.settings.login_ip_max_failures = 3
+    app.state.login_ip_limiter = None
+    for i in range(3):
+        r = await anon.post("/api/auth/login", json={"login": f"nobody-{i}", "password": "x"})
+        assert r.status_code == 401
+    r = await anon.post("/api/auth/login", json={"login": "nobody-3", "password": "x"})
+    assert r.status_code == 429
+    assert r.json()["code"] == "too_many_requests"
+
+
+async def test_successful_login_does_not_clear_ip_failure_budget(
+    app: FastAPI, anon: httpx.AsyncClient, db: AsyncSession
+) -> None:
+    await _make_user(db)
+    app.state.settings.login_ip_max_failures = 3
+    app.state.login_ip_limiter = None
+    for i in range(2):
+        assert (
+            await anon.post("/api/auth/login", json={"login": f"nobody-{i}", "password": "x"})
+        ).status_code == 401
+    assert (
+        await anon.post(
+            "/api/auth/login", json={"login": "Reg.One", "password": "correct-password"}
+        )
+    ).status_code == 200
+    assert (
+        await anon.post("/api/auth/login", json={"login": "nobody-2", "password": "x"})
+    ).status_code == 401
+    assert (
+        await anon.post("/api/auth/login", json={"login": "nobody-3", "password": "x"})
+    ).status_code == 429
+
+
 async def test_rate_limit_window_expires() -> None:
     from app.auth.ratelimit import LoginRateLimiter
 

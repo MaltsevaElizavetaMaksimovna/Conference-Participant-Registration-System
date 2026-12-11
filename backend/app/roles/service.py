@@ -97,6 +97,21 @@ def permissions_catalog() -> list[PermissionOut]:
     ]
 
 
+def ensure_can_grant(actor_permissions: frozenset[Permission] | None, requested: set[str]) -> None:
+    """Нельзя выдать право, которого нет у самого действующего сотрудника."""
+    if actor_permissions is None:
+        return
+    allowed = {str(p) for p in actor_permissions}
+    missing = sorted(requested - allowed)
+    if missing:
+        raise AppError(
+            "forbidden",
+            "Недостаточно прав: нельзя выдать права, которых нет у вас",
+            403,
+            {"missing": missing},
+        )
+
+
 # --------------------------------------------------------------------------- роли
 
 
@@ -160,8 +175,14 @@ async def _ensure_role_name_free(
         raise AppError("role_name_taken", f"Роль «{name}» уже существует", 409)
 
 
-async def create_role(session: AsyncSession, body: RoleIn) -> RoleOut:
+async def create_role(
+    session: AsyncSession,
+    body: RoleIn,
+    *,
+    actor_permissions: frozenset[Permission] | None = None,
+) -> RoleOut:
     await lock_staff_admin(session)
+    ensure_can_grant(actor_permissions, {str(c) for c in body.permissions})
     await _ensure_role_name_free(session, body.name, except_id=None)
     role = Role(name=body.name, is_system=False)
     session.add(role)
@@ -175,7 +196,14 @@ async def create_role(session: AsyncSession, body: RoleIn) -> RoleOut:
     return await _role_out(session, role)
 
 
-async def update_role(session: AsyncSession, role_id: int, body: RoleIn) -> RoleOut:
+async def update_role(
+    session: AsyncSession,
+    role_id: int,
+    body: RoleIn,
+    *,
+    revoke_sessions: bool = False,
+    actor_permissions: frozenset[Permission] | None = None,
+) -> RoleOut:
     await lock_staff_admin(session)
     role = await session.get(Role, role_id, populate_existing=True)
     if role is None:
@@ -185,6 +213,7 @@ async def update_role(session: AsyncSession, role_id: int, body: RoleIn) -> Role
 
     old = set(await role_permissions(session, role_id))
     new = {str(c) for c in body.permissions}
+    ensure_can_grant(actor_permissions, new - old)
     role.name = body.name
     if old - new:
         await session.execute(
@@ -200,6 +229,12 @@ async def update_role(session: AsyncSession, role_id: int, body: RoleIn) -> Role
     await session.flush()
     if str(Permission.USERS_MANAGE) in old - new:
         await ensure_admin_remains(session)
+    if revoke_sessions:
+        user_ids = list(
+            await session.scalars(select(StaffUser.id).where(StaffUser.role_id == role_id))
+        )
+        for user_id in user_ids:
+            await revoke_user_sessions(session, user_id)
     await session.commit()
     return await _role_out(session, role)
 
@@ -278,9 +313,15 @@ async def _require_role(session: AsyncSession, role_id: int) -> Role:
     return role
 
 
-async def create_user(session: AsyncSession, body: UserCreateIn) -> UserOut:
+async def create_user(
+    session: AsyncSession,
+    body: UserCreateIn,
+    *,
+    actor_permissions: frozenset[Permission] | None = None,
+) -> UserOut:
     await lock_staff_admin(session)
     role = await _require_role(session, body.role_id)
+    ensure_can_grant(actor_permissions, set(await role_permissions(session, role.id)))
     if (
         await session.scalar(
             select(StaffUser.id).where(func.lower(StaffUser.login) == func.lower(body.login))
@@ -316,11 +357,20 @@ async def revoke_user_sessions(
 
 
 async def update_user(
-    session: AsyncSession, user_id: int, body: UserUpdateIn, *, keep_session_id: str | None
+    session: AsyncSession,
+    user_id: int,
+    body: UserUpdateIn,
+    *,
+    keep_session_id: str | None,
+    revoke_sessions: bool = False,
+    actor_permissions: frozenset[Permission] | None = None,
 ) -> UserOut:
     await lock_staff_admin(session)
     user, role = await _load_user(session, user_id)
     role_changed = body.role_id is not None and body.role_id != user.role_id
+    if role_changed:
+        candidate_role = await _require_role(session, body.role_id or 0)
+        ensure_can_grant(actor_permissions, set(await role_permissions(session, candidate_role.id)))
     if body.full_name is not None:
         user.full_name = body.full_name
     if body.role_id is not None and role_changed:
@@ -333,6 +383,8 @@ async def update_user(
     await session.flush()
     if role_changed:
         await ensure_admin_remains(session)
+        if revoke_sessions:
+            await revoke_user_sessions(session, user_id, keep_session_id=keep_session_id)
     await session.commit()
     return _user_out(user, role)
 

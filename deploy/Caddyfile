@@ -12,6 +12,7 @@
 		Referrer-Policy "no-referrer"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:"
 		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 		-Server
 	}
@@ -27,16 +28,38 @@ https://{$RS_PUBLIC_HOST} {
 
 	import regsys_security_headers
 
+	@auth path /api/auth/*
+	@auth_post {
+		method POST
+		path /api/auth/*
+	}
 	@signup_post {
 		method POST
 		path /api/public/signup/*
 	}
-	request_body @signup_post {
-		max_size 16KiB
+	@api path /api /api/* /health
+
+	# Профиль и токен сессии не должны попадать в кэш браузера/прокси
+	header @auth Cache-Control "no-store"
+
+	handle @auth_post {
+		request_body {
+			max_size 64KiB
+		}
+		reverse_proxy api:8000
 	}
 
-	@api path /api /api/* /health
+	handle @signup_post {
+		request_body {
+			max_size 16KiB
+		}
+		reverse_proxy api:8000
+	}
+
 	handle @api {
+		request_body {
+			max_size 12MiB
+		}
 		reverse_proxy api:8000
 	}
 

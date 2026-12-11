@@ -9,12 +9,21 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_SECRET_KEY = "dev-secret-change-me"
+PROD_SECRET_MIN_BYTES = 32
+PROD_SECRET_MIN_DISTINCT = 8
+PROD_BOOTSTRAP_PASSWORD_MIN = 12
+# Значения, которые нельзя использовать в prod даже при достаточной длине
+WEAK_SECRET_KEYS = frozenset(
+    {DEFAULT_SECRET_KEY, "", "change-me", "changeme", "secret", "password", "test"}
+)
 # backend/.data/photos: рядом с пакетом `app`, а не относительно текущего каталога процесса
 DEFAULT_PHOTO_DIR = Path(__file__).resolve().parents[2] / ".data" / "photos"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="RS_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="RS_", env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
 
     env: Literal["dev", "test", "prod"] = "dev"
     database_url: str = "postgresql+psycopg://postgres@127.0.0.1:5432/regsys"
@@ -30,6 +39,12 @@ class Settings(BaseSettings):
 
     # --- «Числа со звёздочкой» из требований (В-13): не зашиваем в код ---
     session_ttl_hours: int = 12  # срок сессии сотрудника
+    # При смене роли/прав сразу отзывать сессии затронутых сотрудников (AD-04 иначе
+    # оставляет старые права до следующего входа). В prod включается в compose.
+    revoke_sessions_on_role_change: bool = False
+    # Запрещать выдавать роли/права, которых нет у самого действующего сотрудника.
+    # В prod включается в compose; иначе users.manage = фактический суперадмин.
+    restrict_role_grants: bool = False
     terminal_idle_timeout_s: int = 60  # возврат терминала на экран ожидания
     result_screen_s: int = 10  # сколько показывать экран результата
     scan_response_timeout_s: int = 2  # ответ на скан, NF-01
@@ -67,6 +82,11 @@ class Settings(BaseSettings):
     login_rate_limit_per_min: int = 10
     # Ограничение перебора пароля: N неудач на (ip, логин) за окно, затем 429
     login_max_failures: int = 10
+    # Общий бюджет неудач с одного IP: смена логина не обходит лимит и не запускает
+    # неограниченное число проверок Argon2 (каждая ~64 МиБ памяти).
+    login_ip_max_failures: int = Field(default=30, gt=0)
+    # Сколько проверок/хэширований пароля выполнять одновременно (граница памяти)
+    login_hash_concurrency: int = Field(default=4, gt=0)
     login_fail_window_s: int = 300
     # Публичный профиль по QR (B2-13): не больше N запросов за окно с одного IP, затем 429
     public_profile_rate_limit: int = 60
@@ -75,6 +95,9 @@ class Settings(BaseSettings):
     import_max_rows: int = 5000
     # Терминалы и принтеры (B2-01)
     device_last_seen_throttle_s: int = 10  # last_seen_at терминала пишем не чаще раза в N с
+    # Ограничение записи с одного терминала (scan/confirm/report-error)
+    terminal_write_rate_limit: int = Field(default=120, gt=0)
+    terminal_write_rate_window_s: int = Field(default=60, gt=0)
     printer_online_timeout_s: int = 30  # принтер «на связи», если heartbeat не старше N с
     # Подключение устройств по коду: лимит попыток с одного IP (заявки терминалов и агентов)
     pairing_rate_limit: int = 30
@@ -82,6 +105,8 @@ class Settings(BaseSettings):
     signup_ip_rate_limit: int = Field(default=30, gt=0)
     signup_email_rate_limit: int = Field(default=8, gt=0)
     signup_rate_window_s: int = Field(default=60, gt=0)
+    # Суточный предохранитель на конференцию: распределённый спам не забивает БД/почту.
+    signup_daily_limit_per_conference: int = Field(default=5000, gt=0)
     signup_consent_text: str = ""
     signup_smtp_host: str = ""
     signup_smtp_port: int = Field(default=587, ge=1, le=65535)
@@ -130,8 +155,26 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_prod(self) -> "Settings":
-        if self.env == "prod" and self.secret_key == DEFAULT_SECRET_KEY:
-            raise ValueError("RS_SECRET_KEY должен быть задан в prod")
+        if self.env != "prod":
+            return self
+        key = self.secret_key
+        if (
+            key != key.strip()
+            or key.casefold() in WEAK_SECRET_KEYS
+            or len(key.encode("utf-8")) < PROD_SECRET_MIN_BYTES
+            or len(set(key)) < PROD_SECRET_MIN_DISTINCT
+        ):
+            raise ValueError(
+                "RS_SECRET_KEY в prod: минимум 32 байта, не менее 8 разных символов, "
+                "без пробелов по краям и не стандартное значение. "
+                "Сгенерируйте ключ командой openssl rand -hex 32"
+            )
+        password = self.bootstrap_admin_password
+        if password is not None and len(password) < PROD_BOOTSTRAP_PASSWORD_MIN:
+            raise ValueError(
+                "RS_BOOTSTRAP_ADMIN_PASSWORD в prod: минимум "
+                f"{PROD_BOOTSTRAP_PASSWORD_MIN} символов"
+            )
         return self
 
     @property

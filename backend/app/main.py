@@ -1,5 +1,6 @@
 """Точка входа: `uvicorn app.main:app`."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -160,8 +161,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description=DESCRIPTION,
         openapi_tags=OPENAPI_TAGS,
         lifespan=lifespan,
+        docs_url=None if settings.env == "prod" else "/docs",
+        redoc_url=None if settings.env == "prod" else "/redoc",
+        openapi_url=None if settings.env == "prod" else "/openapi.json",
     )
     app.state.settings = settings
+    # Ограничивает одновременные проверки/хэширования Argon2 (каждая ~64 МиБ памяти)
+    app.state.login_hash_gate = asyncio.Semaphore(settings.login_hash_concurrency)
     app.state.engine = engine
     app.state.sessionmaker = make_sessionmaker(engine)
     app.state.event_hub = EventHub(psycopg_conninfo(settings.database_url), app.state.sessionmaker)
@@ -173,6 +179,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.signup_email_limiter = PublicRateLimiter(
         settings.signup_email_rate_limit, settings.signup_rate_window_s
+    )
+    app.state.signup_daily_limiter = PublicRateLimiter(
+        settings.signup_daily_limit_per_conference, 24 * 60 * 60
     )
 
     register_error_handlers(app)

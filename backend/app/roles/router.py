@@ -1,6 +1,6 @@
 """Роли, разрешения и учётные записи сотрудников (AD-03, AD-04)."""
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import Limit, Offset, Page, err
@@ -48,8 +48,19 @@ async def roles_list(
     dependencies=staff("users.manage", write=True),
     responses=err(401, 403, (409, "`role_name_taken`: роль с таким названием уже есть"), 422),
 )
-async def roles_create(body: RoleIn, session: AsyncSession = Depends(get_session)) -> RoleOut:
-    return await service.create_role(session, body)
+async def roles_create(
+    body: RoleIn,
+    request: Request,
+    current: CurrentStaff = Depends(get_current_staff),
+    session: AsyncSession = Depends(get_session),
+) -> RoleOut:
+    return await service.create_role(
+        session,
+        body,
+        actor_permissions=(
+            current.permissions if request.app.state.settings.restrict_role_grants else None
+        ),
+    )
 
 
 @roles_router.put(
@@ -76,9 +87,21 @@ async def roles_create(body: RoleIn, session: AsyncSession = Depends(get_session
     ),
 )
 async def roles_update(
-    role_id: int, body: RoleIn, session: AsyncSession = Depends(get_session)
+    role_id: int,
+    body: RoleIn,
+    request: Request,
+    current: CurrentStaff = Depends(get_current_staff),
+    session: AsyncSession = Depends(get_session),
 ) -> RoleOut:
-    return await service.update_role(session, role_id, body)
+    return await service.update_role(
+        session,
+        role_id,
+        body,
+        revoke_sessions=request.app.state.settings.revoke_sessions_on_role_change,
+        actor_permissions=(
+            current.permissions if request.app.state.settings.restrict_role_grants else None
+        ),
+    )
 
 
 @roles_router.delete(
@@ -151,8 +174,19 @@ async def users_list(
         (409, "`login_taken`: логин уже занят"),
     ),
 )
-async def users_create(body: UserCreateIn, session: AsyncSession = Depends(get_session)) -> UserOut:
-    return await service.create_user(session, body)
+async def users_create(
+    body: UserCreateIn,
+    request: Request,
+    current: CurrentStaff = Depends(get_current_staff),
+    session: AsyncSession = Depends(get_session),
+) -> UserOut:
+    return await service.create_user(
+        session,
+        body,
+        actor_permissions=(
+            current.permissions if request.app.state.settings.restrict_role_grants else None
+        ),
+    )
 
 
 @users_router.put(
@@ -178,10 +212,20 @@ async def users_create(body: UserCreateIn, session: AsyncSession = Depends(get_s
 async def users_update(
     user_id: int,
     body: UserUpdateIn,
+    request: Request,
     current: CurrentStaff = Depends(get_current_staff),
     session: AsyncSession = Depends(get_session),
 ) -> UserOut:
-    return await service.update_user(session, user_id, body, keep_session_id=current.session_id)
+    return await service.update_user(
+        session,
+        user_id,
+        body,
+        keep_session_id=current.session_id,
+        revoke_sessions=request.app.state.settings.revoke_sessions_on_role_change,
+        actor_permissions=(
+            current.permissions if request.app.state.settings.restrict_role_grants else None
+        ),
+    )
 
 
 @users_router.post(

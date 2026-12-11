@@ -26,7 +26,7 @@ docker compose -f docker-compose.prod.yml up -d
 ### Чеклист перед первым запуском
 
 - [ ] `RS_PUBLIC_HOST` разрешается в адрес шлюза с панели, телефона и терминалов (`nslookup`).
-- [ ] `POSTGRES_PASSWORD` и `RS_SECRET_KEY` заданы в окружении оператора; с `dev-secret-change-me` API не стартует.
+- [ ] `POSTGRES_PASSWORD` и `RS_SECRET_KEY` заданы в окружении оператора; ключ не короче 32 байт, без пробелов по краям и не стандартный (`dev-secret-change-me` отклоняется).
 - [ ] `RS_TLS_ISSUER` выбран: `internal` для LAN, `acme` для публичного домена; порты 80 и 443 доступны.
 - [ ] `RS_TIMEZONE` — часовой пояс площадки (по умолчанию `Asia/Tomsk`): от него зависит время в сообщениях терминала и в карточке участника.
 - [ ] Тома `pgdata`, `appdata`, `caddy_data`, `caddy_config` лежат на диске, который переживёт перезагрузку.

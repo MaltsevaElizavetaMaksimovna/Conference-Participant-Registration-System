@@ -14,7 +14,7 @@ from app.core.errors import AppError
 from app.core.permissions import Permission
 from app.terminals import confirm_flow, pairing, print_status, report_flow, scan_flow, service
 from app.terminals.deps import CurrentTerminal, get_current_terminal
-from app.terminals.ratelimit import get_pairing_limiter
+from app.terminals.ratelimit import get_pairing_limiter, get_terminal_write_limiter
 from app.terminals.schemas import (
     AgentPairIn,
     AgentPairOut,
@@ -47,6 +47,20 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 
 _DISABLED = (423, "`terminal_disabled`: «Терминал не работает, воспользуйтесь соседним»")
 _INVALID_TOKEN = (401, "`invalid_device_token`: токен терминала отсутствует или неверный")
+
+
+async def _limit_terminal_writes(
+    request: Request, current: CurrentTerminal = Depends(get_current_terminal)
+) -> None:
+    """Не больше N scan/confirm/report-error с одного терминала за окно."""
+    retry_after = get_terminal_write_limiter(request.app).hit(str(current.terminal_id))
+    if retry_after is not None:
+        raise AppError(
+            "too_many_requests",
+            "Слишком много запросов с терминала. Повторите позже",
+            429,
+            {"retry_after_s": retry_after},
+        )
 
 
 @terminal_router.get(
@@ -89,8 +103,8 @@ async def terminal_ping(
         "`scan_id` подписан, привязан к терминалу и участнику и живёт `idle_timeout_s + 30` с."
     ),
     response_model=ScanOut,
-    dependencies=terminal(),
-    responses=err(_INVALID_TOKEN, 422, _DISABLED),
+    dependencies=[*terminal(), Depends(_limit_terminal_writes)],
+    responses=err(_INVALID_TOKEN, 422, _DISABLED, 429),
 )
 async def terminal_scan(
     body: ScanIn,
@@ -119,10 +133,11 @@ async def terminal_scan(
         "`404 participant_not_found` (участник не из активной конференции)."
     ),
     response_model=ConfirmOut,
-    dependencies=terminal(),
+    dependencies=[*terminal(), Depends(_limit_terminal_writes)],
     responses=err(
         _INVALID_TOKEN,
         422,
+        429,
         (404, "`participant_not_found`: участника нет в активной конференции"),
         (
             409,
@@ -171,10 +186,11 @@ async def terminal_confirm(
         "Ошибки: `409 scan_expired`, `404 participant_not_found`."
     ),
     response_model=ReportErrorOut,
-    dependencies=terminal(),
+    dependencies=[*terminal(), Depends(_limit_terminal_writes)],
     responses=err(
         _INVALID_TOKEN,
         422,
+        429,
         (404, "`participant_not_found`: участника нет в активной конференции"),
         (409, "`scan_expired`: `scan_id` просрочен или чужой, отсканируйте код ещё раз"),
         _DISABLED,
@@ -335,6 +351,7 @@ async def pairing_terminal_claim(
         secret=body.secret,
         ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
+        secret_key=request.app.state.settings.secret_key,
     )
     return TerminalPairingClaimOut(request_id=row.id, status="pending", expires_at=row.expires_at)
 
@@ -386,7 +403,7 @@ async def pairing_terminal_status(
 )
 async def pairing_agent(body: AgentPairIn, request: Request, session: Session) -> AgentPairOut:
     _limit_pairing(request)
-    token = await pairing.pair_agent(session, body.code)
+    token = await pairing.pair_agent(session, body.code, request.app.state.settings.secret_key)
     return AgentPairOut(token=token)
 
 

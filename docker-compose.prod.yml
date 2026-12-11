@@ -13,6 +13,12 @@ services:
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U regsys -d regsys"]
       interval: 5s
@@ -33,6 +39,8 @@ services:
       RS_PHOTO_DIR: /home/app/photos
       RS_BACKUP_DIR: /home/app/backups
       RS_TIMEZONE: ${RS_TIMEZONE:-Asia/Tomsk}
+      RS_REVOKE_SESSIONS_ON_ROLE_CHANGE: "true"
+      RS_RESTRICT_ROLE_GRANTS: "true"
       RS_SIGNUP_CONSENT_TEXT: ${RS_SIGNUP_CONSENT_TEXT:-}
       RS_SIGNUP_MAIL_FROM: ${RS_SIGNUP_MAIL_FROM:-}
       RS_SIGNUP_SMTP_HOST: ${RS_SIGNUP_SMTP_HOST:-}
@@ -51,6 +59,17 @@ services:
       - --forwarded-allow-ips
       - ${RS_PROXY_IP:-172.30.240.2}
       - --no-access-log
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       - appdata:/home/app
     depends_on:
@@ -71,6 +90,17 @@ services:
       RS_BACKUP_DIR: /home/app/backups
     volumes:
       - appdata:/home/app
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     depends_on:
       api:
         condition: service_healthy
@@ -89,6 +119,12 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./deploy/kiosk.caddy:/etc/caddy/kiosk.caddy:ro

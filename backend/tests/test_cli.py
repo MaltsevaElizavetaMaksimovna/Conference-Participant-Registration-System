@@ -215,7 +215,7 @@ def test_main_commands_end_to_end(cli_env: str) -> None:
 
 def test_seed_demo_refused_in_prod(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RS_ENV", "prod")
-    monkeypatch.setenv("RS_SECRET_KEY", "x" * 32)
+    monkeypatch.setenv("RS_SECRET_KEY", "aBcd0123" * 8)
     monkeypatch.setenv("RS_DATABASE_URL", "postgresql+psycopg://postgres@127.0.0.1:1/none")
     get_settings.cache_clear()
     try:

@@ -18,6 +18,12 @@ def test_worker_importable() -> None:
     assert Worker is not None
 
 
+def test_rejects_plain_http_to_remote_host() -> None:
+    with pytest.raises(ValueError, match="https"):
+        ServerClient("http://regserver:8000", "tok")
+    ServerClient("http://127.0.0.1:8000", "tok")  # локальный стенд разрешён
+
+
 def test_next_job_204_returns_none() -> None:
     """При отсутствии заданий сервер возвращает 204, клиент возвращает None."""
     called = False

@@ -230,7 +230,7 @@ class InstallationTests(unittest.TestCase):
         else:
             new.health.side_effect = UpdateError("Bad health check")
             old.health.side_effect = UpdateError("External network is still unavailable")
-        config = {"initial_dir": "old", "repository": "team/project"}
+        config = {"initial_dir": "old", "repository": "team/project", "allow_unsigned": True}
         with (
             patch("update.GitHubRelease") as github,
             patch("update.platform.system", return_value="Linux"),
@@ -258,7 +258,7 @@ class InstallationTests(unittest.TestCase):
             ready.mkdir()
             (ready / "release.json").write_text("{}")
             (ready / "images.tar").write_bytes(b"loaded")
-            config = {"initial_dir": "old", "repository": "team/project"}
+            config = {"initial_dir": "old", "repository": "team/project", "allow_unsigned": True}
             with (
                 patch("update.GitHubRelease") as github,
                 patch("update.platform.system", return_value="Linux"),
@@ -275,6 +275,16 @@ class InstallationTests(unittest.TestCase):
             compose.return_value.restart.assert_called_once()
             self.assertEqual(updater.read_json(root / "state.json")["active_dir"], str(ready))
             self.assertFalse((ready / "images.tar").exists())
+
+
+    def test_unsigned_update_requires_explicit_opt_in(self):
+        with tempfile.TemporaryDirectory() as work:
+            config = {"initial_dir": "old", "repository": "team/project"}
+            with (
+                patch("update.platform.system", return_value="Linux"),
+                self.assertRaisesRegex(UpdateError, "signing key"),
+            ):
+                updater.update(config, Path(work), True)
 
 
 if __name__ == "__main__":

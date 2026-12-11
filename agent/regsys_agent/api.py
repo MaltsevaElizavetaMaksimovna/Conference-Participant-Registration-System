@@ -7,10 +7,23 @@ import logging
 from dataclasses import dataclass
 from ssl import SSLContext
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
 log = logging.getLogger(__name__)
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _require_tls(base_url: str) -> None:
+    """Токен агента нельзя отправлять по открытому HTTP (кроме локального стенда)."""
+    parsed = urlsplit(base_url)
+    if parsed.scheme == "https":
+        return
+    if parsed.scheme == "http" and (parsed.hostname or "") in _LOOPBACK_HOSTS:
+        return
+    raise ValueError("server_url должен использовать https:// (http допустим только для localhost)")
 
 
 @dataclass(frozen=True)
@@ -55,6 +68,9 @@ class ServerClient:
         verify: SSLContext | bool = True,
     ) -> None:
         self._base_url = base_url.rstrip("/")
+        # Тесты передают MockTransport и не ходят в сеть; реальный клиент обязан быть на TLS.
+        if transport is None:
+            _require_tls(self._base_url)
         self._timeout_s = timeout_s
         self._client = httpx.Client(
             transport=transport,

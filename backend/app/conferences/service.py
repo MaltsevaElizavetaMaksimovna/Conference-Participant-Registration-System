@@ -230,11 +230,13 @@ async def activate_conference(session: AsyncSession, conference_id: int) -> Conf
     return _out(conf, await _participants_total(session, conference_id))
 
 
-async def issue_pairing_code(session: AsyncSession, conference_id: int) -> ConferencePairingCodeOut:
+async def issue_pairing_code(
+    session: AsyncSession, conference_id: int, secret_key: str | None = None
+) -> ConferencePairingCodeOut:
     """Новый код подключения терминалов. Старый код сразу перестаёт работать."""
     conf = await _get(session, conference_id)
     code = generate_pairing_code()
-    conf.pairing_code_hash = hash_pairing_code(code)
+    conf.pairing_code_hash = hash_pairing_code(code, secret_key)
     conf.pairing_code_created_at = utcnow()
     await session.commit()
     return ConferencePairingCodeOut(
@@ -242,12 +244,14 @@ async def issue_pairing_code(session: AsyncSession, conference_id: int) -> Confe
     )
 
 
-async def find_by_pairing_code(session: AsyncSession, code: str) -> Conference | None:
+async def find_by_pairing_code(
+    session: AsyncSession, code: str, secret_key: str | None = None
+) -> Conference | None:
     from app.core.pairing import normalize_pairing_code
 
     normalized = normalize_pairing_code(code)
     if len(normalized) != 8:
         return None
-    return await session.scalar(
-        select(Conference).where(Conference.pairing_code_hash == hash_pairing_code(normalized))
-    )
+    # Новый (HMAC) и legacy (SHA-256) хеши: старые коды продолжают работать до замены.
+    hashes = {hash_pairing_code(normalized, secret_key), hash_pairing_code(normalized)}
+    return await session.scalar(select(Conference).where(Conference.pairing_code_hash.in_(hashes)))

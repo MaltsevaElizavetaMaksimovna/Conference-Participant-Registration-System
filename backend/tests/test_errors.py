@@ -148,10 +148,45 @@ async def test_error_after_stream_started_hides_exception(
     assert "GET /_t/stream-boom" in caplog.text
 
 
+@pytest.mark.parametrize(
+    "secret", ["", " " * 32, "x" * 31, " " + "x" * 32, "x" * 32 + "\n", "x" * 32]
+)
+def test_prod_rejects_missing_short_padded_or_low_entropy_key(secret: str) -> None:
+    with pytest.raises(ValueError, match="RS_SECRET_KEY"):
+        Settings(env="prod", secret_key=secret)
+
+
 def test_prod_requires_secret_key() -> None:
     with pytest.raises(ValueError, match="RS_SECRET_KEY"):
         Settings(env="prod")
-    assert Settings(env="prod", secret_key="x" * 32).env == "prod"
+    key = "aBcd0123" * 8
+    assert Settings(env="prod", secret_key=key).secret_key == key
+    assert Settings(env="dev", secret_key="test-key").env == "dev"
+
+
+def test_prod_startup_error_hides_configured_credentials() -> None:
+    with pytest.raises(ValueError, match="RS_SECRET_KEY") as raised:
+        Settings(
+            env="prod",
+            secret_key="short",
+            database_url="postgresql+psycopg://user:synthetic-password@localhost/regsys",
+        )
+    assert "synthetic-password" not in str(raised.value)
+    assert "input_value" not in str(raised.value)
+
+
+def test_prod_rejects_short_bootstrap_password() -> None:
+    with pytest.raises(ValueError, match="RS_BOOTSTRAP_ADMIN_PASSWORD"):
+        Settings(env="prod", secret_key="aBcd0123" * 8, bootstrap_admin_password="short")
+
+
+def test_prod_hides_api_documentation() -> None:
+    from app.main import create_app
+
+    app = create_app(Settings(env="prod", secret_key="aBcd0123" * 8))
+    assert app.docs_url is None
+    assert app.redoc_url is None
+    assert app.openapi_url is None
 
 
 def test_cors_origins_from_comma_string(monkeypatch: pytest.MonkeyPatch) -> None:

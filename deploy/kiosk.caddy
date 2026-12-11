@@ -66,6 +66,9 @@
 
 (regsys_kiosk_api) {
 	header Cache-Control "no-store"
+	request_body {
+		max_size 64KiB
+	}
 	reverse_proxy api:8000 {
 		header_up Authorization "Terminal {args[0]}"
 		header_up -Cookie

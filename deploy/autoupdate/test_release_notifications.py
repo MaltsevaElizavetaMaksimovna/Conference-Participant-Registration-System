@@ -121,6 +121,7 @@ class MailTests(unittest.TestCase):
                 "repository": REPO,
                 "initial_dir": "current",
                 "mail_reports": True,
+                "allow_unsigned": True,
             }
             update.update(settings, Path(folder), False)
             enqueue.assert_not_called()

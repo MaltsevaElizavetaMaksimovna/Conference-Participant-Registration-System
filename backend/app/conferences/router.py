@@ -1,6 +1,6 @@
 """Конференции (AD-01, B1-04)."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import Limit, Offset, Page, err
@@ -123,9 +123,11 @@ async def conferences_activate(
     responses=err(401, 403, _NOT_FOUND),
 )
 async def conferences_pairing_code(
-    conference_id: int, session: AsyncSession = Depends(get_session)
+    conference_id: int, request: Request, session: AsyncSession = Depends(get_session)
 ) -> ConferencePairingCodeOut:
-    return await service.issue_pairing_code(session, conference_id)
+    return await service.issue_pairing_code(
+        session, conference_id, request.app.state.settings.secret_key
+    )
 
 
 @active_router.get(
