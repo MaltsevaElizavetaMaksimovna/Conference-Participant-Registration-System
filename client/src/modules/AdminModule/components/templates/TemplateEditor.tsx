@@ -120,7 +120,7 @@ export function TemplateEditor({ conferenceId }: { conferenceId: number }) {
 
             <div className="template_actions">
                 <label>
-                    Сохранённый шаблон
+                    <span>Сохранённый шаблон</span> 
                     <select
                         className="input"
                         value={selected?.id || ''}
@@ -135,7 +135,7 @@ export function TemplateEditor({ conferenceId }: { conferenceId: number }) {
                         ))}
                     </select>
                 </label>
-                <button className="btn btn_secondary" disabled={blocked} onClick={() => open(null)}>
+                <button className="btn btn_secondary new_template" disabled={blocked} onClick={() => open(null)}>
                     Новый шаблон
                 </button>
             </div>

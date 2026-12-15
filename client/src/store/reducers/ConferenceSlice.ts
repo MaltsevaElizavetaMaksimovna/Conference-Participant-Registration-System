@@ -1,7 +1,7 @@
-import {createAsyncThunk, createSlice, type PayloadAction} from "@reduxjs/toolkit";
+import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import ConferenceService from "~/services/ConferenceService";
-import {parseError} from "~/utils/ParseError";
-import type {Errors} from "~/models/Errors";
+import { parseError } from "~/utils/ParseError";
+import type { Errors } from "~/models/Errors";
 import type {
     ActiveConferenceOut,
     ConferenceIn,
@@ -100,7 +100,7 @@ export const fetchActiveConference = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'conference/fetchActiveConference',
-    async (_, {rejectWithValue}) => {
+    async (_, { rejectWithValue }) => {
         try {
             const response = await ConferenceService.getActive()
             return response.data
@@ -116,7 +116,7 @@ export const fetchStaffConferences = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'conference/fetchStaffConferences',
-    async (_, {rejectWithValue, signal}) => {
+    async (_, { rejectWithValue, signal }) => {
         try {
             const response = await ConferenceService.staffList(signal);
             return response.data
@@ -126,13 +126,27 @@ export const fetchStaffConferences = createAsyncThunk<
     }
 )
 
+export const deleteConference = createAsyncThunk<
+    number, number, { rejectValue: Errors }
+>(
+    'conference/deleteConference',
+    async (id, { rejectWithValue }) => {
+        try {
+            await ConferenceService.delete(id);
+            return id;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+);
+
 export const fetchConferences = createAsyncThunk<
     PageConferenceOut,
     { limit?: number, offset?: number },
     { rejectValue: Errors }
 >(
     'conference/fetchConferences',
-    async ({limit, offset}, {rejectWithValue}) => {
+    async ({ limit, offset }, { rejectWithValue }) => {
         try {
             const response = await ConferenceService.list(limit, offset);
             return response.data
@@ -148,7 +162,7 @@ export const fetchConferenceByID = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'conference/fetchConferenceByID',
-    async (id, {rejectWithValue}) => {
+    async (id, { rejectWithValue }) => {
         try {
             const response = await ConferenceService.getById(id);
             return response.data
@@ -164,7 +178,7 @@ export const createConference = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'conference/createConference',
-    async (data, {rejectWithValue}) => {
+    async (data, { rejectWithValue }) => {
         try {
             const response = await ConferenceService.create(data);
             return response.data
@@ -180,7 +194,7 @@ export const updateConference = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'conference/updateConference',
-    async ({id, data}, {rejectWithValue}) => {
+    async ({ id, data }, { rejectWithValue }) => {
         try {
             const response = await ConferenceService.update(id, data);
             return response.data
@@ -196,7 +210,7 @@ export const activateConference = createAsyncThunk<
     { rejectValue: Errors }
 >(
     'conference/activateConference',
-    async (id, {rejectWithValue}) => {
+    async (id, { rejectWithValue }) => {
         try {
             const response = await ConferenceService.activate(id);
             return response.data
@@ -236,6 +250,15 @@ export const conferenceSlice = createSlice({
 
     },
     extraReducers: builder => {
+        builder.addCase(deleteConference.fulfilled, (state, action) => {
+            state.list = state.list.filter(c => c.id !== action.payload);
+            state.listTotal -= 1;
+            if (state.active?.id === action.payload) {
+                state.active = null;
+                state.activeStatus = 'idle';
+            }
+        });
+
         builder.addCase(fetchStaffConferences.pending, (state) => {
             state.staffListStatus = 'loading'
             state.staffListError = null
@@ -381,5 +404,5 @@ export const conferenceSlice = createSlice({
     }
 })
 
-export const {clearActive, clearSelected, clearErrors, selectConference} = conferenceSlice.actions
+export const { clearActive, clearSelected, clearErrors, selectConference } = conferenceSlice.actions
 export const conferenceReducer = conferenceSlice.reducer

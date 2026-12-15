@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAppDispatch, useAppSelector } from '~/hooks/redux';
-import { fetchConferences, activateConference, selectConference } from '~/store/reducers/ConferenceSlice';
+import { fetchConferences, activateConference, selectConference, deleteConference } from '~/store/reducers/ConferenceSlice';
 import {
     fetchTerminals,
     fetchPrinters,
@@ -16,6 +16,8 @@ import {
     rejectPairing,
     issueConferenceCode,
     clearConferenceCode,
+    deleteTerminal,
+    deleteUser,
 } from '~/store/reducers/SettingsSlice';
 import type {
     ConferenceOut, PrinterAdminOut, RoleOut, TerminalOut, TerminalPairingAdminOut, UserOut,
@@ -149,6 +151,44 @@ export const AdminSettings = () => {
         }
     };
 
+    const handleDeleteConference = (c: ConferenceOut) => {
+        if (c.is_active) {
+            alert('Нельзя удалить активную конференцию. Сначала сделайте активной другую.');
+            return;
+        }
+        if (window.confirm(`Удалить конференцию "${c.title}"? Это действие нельзя отменить.`)) {
+            dispatch(deleteConference(c.id)).unwrap().catch((err) => {
+                alert(err?.message || 'Не удалось удалить конференцию. Возможно, к ней привязаны участники.');
+            });
+        }
+    };
+
+    const handleDeleteTerminal = (t: TerminalOut) => {
+        if (t.enabled) {
+            alert('Нельзя удалить включённый терминал. Сначала отключите его.');
+            return;
+        }
+        if (window.confirm(`Удалить терминал "${t.name}"?`)) {
+            dispatch(deleteTerminal(t.id)).unwrap().catch((err) => {
+                alert(err?.message || 'Не удалось удалить терминал.');
+            });
+        }
+    };
+
+
+
+    const handleDeleteUser = (u: UserOut) => {
+        if (u.id === user?.id) {
+            alert('Нельзя удалить собственную учётную запись.');
+            return;
+        }
+        if (window.confirm(`Удалить сотрудника "${u.full_name}" (${u.login})?`)) {
+            dispatch(deleteUser(u.id)).unwrap().catch((err) => {
+                alert(err?.message || 'Не удалось удалить сотрудника. Возможно, это последний администратор.');
+            });
+        }
+    };
+
     const openRoleModal = (role: RoleOut | null = null) => {
         setEditingRole(role);
         setIsRoleModalOpen(true);
@@ -248,11 +288,23 @@ export const AdminSettings = () => {
                                                         Активировать
                                                     </button>
                                                 )}
-                                                <Link className="icon_btn" to={`?templates=${c.id}`}>Шаблоны</Link>
+                                                <button className='icon_btn'>
+                                                    <Link className="icon_btn_link" to={`?templates=${c.id}`}>Шаблоны</Link>
+                                                </button>
                                                 <button className="icon_btn" onClick={() => setSignupConference(c)}>
                                                     Онлайн-запись
                                                 </button>
                                                 <button className="icon_btn" onClick={() => setConferenceModal(c)}>Изменить</button>
+                                                {!c.is_active && (
+                                                    <button
+                                                        className="icon_btn icon_btn_danger"
+                                                        onClick={() => handleDeleteConference(c)}
+                                                    >
+                                                        Удалить
+                                                    </button>
+                                                )
+
+                                                }
                                             </div>
                                         </td>
                                     </tr>
@@ -317,6 +369,12 @@ export const AdminSettings = () => {
                                                     <button className="icon_btn icon_btn_primary" onClick={() => handleIssueToken(t.id)}>
                                                         Выдать токен
                                                     </button>
+                                                    <button
+                                                        className="icon_btn icon_btn_danger"
+                                                        onClick={() => handleDeleteTerminal(t)}
+                                                    >
+                                                        Удалить
+                                                    </button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -367,8 +425,8 @@ export const AdminSettings = () => {
                                         <td>{formatPairingDate(pairing.created_at)}</td>
                                         <td>
                                             <span className={`badge ${pairing.status === 'pending' ? 'badge_warn' :
-                                                    pairing.status === 'rejected' || pairing.status === 'expired'
-                                                        ? 'badge_muted' : 'badge_success'
+                                                pairing.status === 'rejected' || pairing.status === 'expired'
+                                                    ? 'badge_muted' : 'badge_success'
                                                 }`}>
                                                 {pairingStatusLabel[pairing.status]}
                                             </span>
@@ -445,6 +503,12 @@ export const AdminSettings = () => {
                                                     {u.is_blocked ? 'Разблокировать' : 'Блокировать'}
                                                 </button>
                                                 <button className="icon_btn" onClick={() => setUserModal(u)}>Изменить</button>
+                                                <button
+                                                    className="icon_btn icon_btn_danger"
+                                                    onClick={() => handleDeleteUser(u)}
+                                                >
+                                                    Удалить
+                                                </button>
                                             </div>
                                         </td>
                                     </tr>

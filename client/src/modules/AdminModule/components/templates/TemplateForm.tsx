@@ -78,15 +78,15 @@ export function TemplateForm({ initialData, fields, busy, bound, isDirty, onDirt
             elements: [...elements, {
                 type: 'field',
                 field: defaultField ?? '',
-                x_mm: 0,
-                y_mm: 0,
-                w_mm: Math.min(draft.width_mm || 20, 20),
-                h_mm: Math.min(draft.height_mm || 10, 10),
+                x_mm: 5,
+                y_mm: 3,
+                w_mm: draft.width_mm - 10,
+                h_mm: draft.height_mm - 10,
                 font_size: 14,
                 min_font_size: 8,
-                max_lines: 1,
+                max_lines: 2,
                 bold: false,
-                align: 'left',
+                align: 'center',
             }]
         });
     }

@@ -129,4 +129,16 @@ export class AdminService {
     ): Promise<AxiosResponse<SignupSettings>> {
         return adminApi.put<SignupSettings>(`/admin/conferences/${conferenceId}/signup`, data);
     }
+
+    static async deleteTerminal(id: number): Promise<AxiosResponse<void>> {
+        return adminApi.delete<void>(`/admin/terminals/${id}`);
+    }
+
+    static async deletePrinter(id: number): Promise<AxiosResponse<void>> {
+        return adminApi.delete<void>(`/admin/printers/${id}`);
+    }
+
+    static async deleteUser(id: number): Promise<AxiosResponse<void>> {
+        return adminApi.delete<void>(`/admin/users/${id}`);
+    }
 }

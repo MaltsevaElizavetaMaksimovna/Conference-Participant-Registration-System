@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAppDispatch } from '~/hooks/redux';
 import type { PrinterAdminOut } from '~/models/api';
 import type { Errors } from '~/models/Errors';
-import { fetchPrinters, issuePrinterCode, issuePrinterToken } from '~/store/reducers/SettingsSlice';
+import { deletePrinter, fetchPrinters, issuePrinterCode, issuePrinterToken } from '~/store/reducers/SettingsSlice';
 import { TerminalTokenModal } from './modals/TerminalTokenModal';
 import { PairingCodeModal } from './modals/PairingCodeModal';
 
@@ -58,11 +58,19 @@ export function PrinterSettings({ printers, onEdit }: Props) {
         }
     };
 
+    const handleDeletePrinter = (p: PrinterAdminOut) => {
+        if (window.confirm(`Удалить принтер "${p.name}"?`)) {
+            dispatch(deletePrinter(p.id)).unwrap().catch((err) => {
+                alert(err?.message || 'Не удалось удалить принтер. Возможно, он привязан к терминалу.');
+            });
+        }
+    };
+
     return (
         <section>
             <h2>Принтеры</h2>
             {error && <p role="alert" className="modal_error">{error}</p>}
-            
+
             <div className="table_wrapper">
                 <table className="table" aria-label="Принтеры">
                     <thead>
@@ -81,25 +89,31 @@ export function PrinterSettings({ printers, onEdit }: Props) {
                                 <td>{printer.token_set ? 'Выдан' : 'Отсутствует'}</td>
                                 <td>
                                     <div className="actions_cell">
-                                        <button 
-                                            className="icon_btn" 
+                                        <button
+                                            className="icon_btn"
                                             onClick={() => onEdit(printer)}
                                         >
                                             Изменить
                                         </button>
-                                        <button 
-                                            className="icon_btn" 
-                                            disabled={issuing} 
+                                        <button
+                                            className="icon_btn"
+                                            disabled={issuing}
                                             onClick={() => handleIssueToken(printer)}
                                         >
                                             {printer.token_set ? 'Заменить токен' : 'Выдать токен'}
                                         </button>
-                                        <button 
-                                            className="icon_btn" 
-                                            disabled={issuing} 
+                                        <button
+                                            className="icon_btn"
+                                            disabled={issuing}
                                             onClick={() => handleIssueCode(printer)}
                                         >
                                             Код агента
+                                        </button>
+                                        <button
+                                            className="icon_btn icon_btn_danger"
+                                            onClick={() => handleDeletePrinter(printer)}
+                                        >
+                                            Удалить
                                         </button>
                                     </div>
                                 </td>
@@ -115,13 +129,13 @@ export function PrinterSettings({ printers, onEdit }: Props) {
             </div>
 
             {token && (
-                <TerminalTokenModal 
-                    token={token} 
-                    title="Токен агента печати" 
-                    onClose={() => setToken(null)} 
+                <TerminalTokenModal
+                    token={token}
+                    title="Токен агента печати"
+                    onClose={() => setToken(null)}
                 />
             )}
-            
+
             {pairingCode && (
                 <PairingCodeModal
                     code={pairingCode}

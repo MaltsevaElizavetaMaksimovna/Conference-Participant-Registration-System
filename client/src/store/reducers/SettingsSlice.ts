@@ -74,6 +74,45 @@ export const fetchTerminals = createAsyncThunk(
         }
     });
 
+export const deleteTerminal = createAsyncThunk<number, number, { rejectValue: Errors }>(
+    'settings/deleteTerminal',
+    async (id, { rejectWithValue, dispatch }) => {
+        try {
+            await AdminService.deleteTerminal(id);
+            dispatch(fetchTerminals())
+            return id;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+);
+
+export const deletePrinter = createAsyncThunk<number, number, { rejectValue: Errors }>(
+    'settings/deletePrinter',
+    async (id, { rejectWithValue, dispatch }) => {
+        try {
+            await AdminService.deletePrinter(id);
+            dispatch(fetchPrinters())
+            return id;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+);
+
+export const deleteUser = createAsyncThunk<number, number, { rejectValue: Errors }>(
+    'settings/deleteUser',
+    async (id, { rejectWithValue, dispatch }) => {
+        try {
+            await AdminService.deleteUser(id);
+            dispatch(fetchUsers())
+            return id;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+);
+
 export const fetchPrinters = createAsyncThunk(
     'settings/fetchPrinters',
     async (_, { rejectWithValue }) => {
@@ -412,8 +451,16 @@ export const settingsSlice = createSlice({
             state.pairingsError = null;
         }
     },
-        extraReducers: (builder) => {
-        // --- Все addCase идут СНАЧАЛА ---
+    extraReducers: (builder) => {
+        builder.addCase(deleteTerminal.fulfilled, (state, action) => {
+            state.terminals = state.terminals.filter(t => t.id !== action.payload);
+        });
+        builder.addCase(deletePrinter.fulfilled, (state, action) => {
+            state.printers = state.printers.filter(p => p.id !== action.payload);
+        });
+        builder.addCase(deleteUser.fulfilled, (state, action) => {
+            state.users = state.users.filter(u => u.id !== action.payload);
+        });
         builder.addCase(fetchTerminals.fulfilled, (state, action) => {
             state.terminals = action.payload;
         });
@@ -491,7 +538,6 @@ export const settingsSlice = createSlice({
             state.printerCode = action.payload;
         });
 
-        // --- Теперь addMatcher (они идут ПОСЛЕ всех addCase) ---
         builder.addMatcher(
             isAnyOf(
                 createTerminal.pending, createPrinter.pending, createUser.pending,

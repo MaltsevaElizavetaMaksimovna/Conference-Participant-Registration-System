@@ -20,7 +20,7 @@ export const CreateTerminalModal = ({ onClose, terminal }: Props) => {
 
     const [formData, setFormData] = useState({
         name: terminal?.name ?? '',
-        conference_id: (terminal?.conference_id ?? currentId)?.toString() ?? '',
+        conference_id: terminal?.conference_id?.toString() ?? '',
         printer_id: terminal?.printer_id?.toString() ?? '',
         enabled: terminal?.enabled ?? true,
     });
@@ -68,6 +68,7 @@ export const CreateTerminalModal = ({ onClose, terminal }: Props) => {
             setSaving(false);
         }
     };
+    console.log(formData.conference_id)
 
     return (
         <div className="add_user_modal_container" onClick={onClose}>

@@ -27,10 +27,20 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 
-h1 { font-size: 24px; margin-bottom: 8px; font-weight: 800; letter-spacing: -0.5px; }
-h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 600; }
+h1 {
+    font-size: 24px;
+    margin-bottom: 8px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+}
 
-/* ========== ТЕРМИНАЛ ========== */
+h2 {
+    font-size: 18px;
+    margin-bottom: 16px;
+    color: var(--tpu-dark);
+    font-weight: 600;
+}
+
 .terminal_container {
     display: flex;
     flex-direction: column;
@@ -140,8 +150,13 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     text-align: left;
 }
 
-.terminal_participant_field { margin-bottom: 24px; }
-.terminal_participant_field:last-child { margin-bottom: 0; }
+.terminal_participant_field {
+    margin-bottom: 24px;
+}
+
+.terminal_participant_field:last-child {
+    margin-bottom: 0;
+}
 
 .terminal_participant_label {
     font-size: 13px;
@@ -173,7 +188,12 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     animation: spin 0.8s linear infinite;
     margin-bottom: 24px;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
 
 .terminal_error_icon {
     width: 72px;
@@ -189,7 +209,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin-bottom: 24px;
 }
 
-/* Подключение терминала по коду конференции */
 .terminal_conference {
     display: flex;
     flex-direction: column;
@@ -250,7 +269,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     max-width: 420px;
 }
 
-/* ========== КНОПКИ ========== */
 .btn {
     padding: 18px 24px;
     border: none;
@@ -267,22 +285,31 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     background: var(--tpu-green);
     color: var(--tpu-white);
 }
-.btn_primary:hover { background: var(--tpu-green-hover); }
+
+.btn_primary:hover {
+    background: var(--tpu-green-hover);
+}
 
 .btn_secondary {
     background: var(--tpu-white);
     color: var(--tpu-dark);
     border: 1px solid var(--tpu-border);
 }
-.btn_secondary:hover { background: var(--tpu-gray-bg); border-color: var(--tpu-gray-text); }
+
+.btn_secondary:hover {
+    background: var(--tpu-gray-bg);
+    border-color: var(--tpu-gray-text);
+}
 
 .btn_danger {
     background: var(--danger);
     color: var(--tpu-white);
 }
-.btn_danger:hover { background: #dc2626; }
 
-/* ========== АДМИНКА ========== */
+.btn_danger:hover {
+    background: #dc2626;
+}
+
 .admin_layout {
     display: grid;
     grid-template-columns: 260px 1fr;
@@ -383,9 +410,20 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin-bottom: 24px;
 }
 
-.admin_settings { padding: 32px; overflow-y: auto; flex: 1; min-height: 0; }
-.admin_settings > * { flex-shrink: 0; }
-.admin_settings .table_wrapper + section { margin-top: 24px; }
+.admin_settings {
+    padding: 32px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+}
+
+.admin_settings>* {
+    flex-shrink: 0;
+}
+
+.admin_settings .table_wrapper+section {
+    margin-top: 24px;
+}
 
 .admin_header_buttons {
     display: flex;
@@ -436,7 +474,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     text-align: center;
 }
 
-/* ========== ПАНЕЛЬ ПРИНТЕРА ========== */
 .panel_printer {
     display: flex;
     align-items: center;
@@ -467,7 +504,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin: 0;
 }
 
-/* ========== ПОИСК И ТАБЛИЦЫ ========== */
 .search_row {
     display: flex;
     gap: 12px;
@@ -537,11 +573,11 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     cursor: pointer;
     transition: background 0.15s;
 }
+
 .table_row_hover:hover td {
     background: #F4FBF7;
 }
 
-/* ========== БЕЙДЖИ ========== */
 .badge {
     display: inline-block;
     padding: 4px 12px;
@@ -570,7 +606,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     color: #ef4444;
 }
 
-/* ========== ИКОНКИ-КНОПКИ ========== */
 .actions_cell {
     display: flex;
     gap: 8px;
@@ -589,7 +624,13 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     transition: all 0.15s;
 }
 
-.icon_btn:hover {
+.icon_btn_link {
+    transition: all 0.15s;
+    color: inherit;
+}
+
+.icon_btn:hover,
+.icon_btn_link:hover {
     color: var(--tpu-green);
     border-color: var(--tpu-green);
     background: #F4FBF7;
@@ -605,7 +646,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     border-color: var(--danger) !important;
 }
 
-/* ========== МОДАЛКИ (общие) ========== */
 .add_user_modal_container {
     position: fixed;
     top: 0;
@@ -700,7 +740,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
 .modal_hint {
     margin-bottom: 16px;
     color: var(--tpu-gray-text);
-    font-size: 13px;
     line-height: 1.5;
 }
 
@@ -786,7 +825,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     text-align: center;
 }
 
-/* ========== ИМПОРТ ========== */
 .admin_import_page {
     padding: 32px;
     overflow: auto;
@@ -882,8 +920,13 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     font-weight: 600;
 }
 
-.text_danger { color: var(--danger); }
-.text_warn { color: var(--warn); }
+.text_danger {
+    color: var(--danger);
+}
+
+.text_warn {
+    color: var(--warn);
+}
 
 .import_list {
     list-style: none;
@@ -903,7 +946,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     color: var(--tpu-gray-text);
 }
 
-/* ========== ПУБЛИЧНЫЙ ПРОФИЛЬ ========== */
 .public-profile {
     min-height: 100vh;
     display: grid;
@@ -928,7 +970,8 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin-bottom: 16px;
 }
 
-.public-profile__photo, .public-profile__placeholder {
+.public-profile__photo,
+.public-profile__placeholder {
     width: 100%;
     margin-bottom: 20px;
     border-radius: var(--radius);
@@ -952,9 +995,10 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin-top: 12px;
 }
 
-.public-profile button { margin-top: 12px; }
+.public-profile button {
+    margin-top: 12px;
+}
 
-/* ========== ОНЛАЙН-ЗАПИСЬ ========== */
 .participant-signup {
     display: grid;
     justify-items: center;
@@ -1003,7 +1047,7 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
 .participant-signup__consent {
     grid-column: 1 / -1;
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 10px;
     white-space: pre-wrap;
 }
@@ -1026,8 +1070,8 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     grid-column: 1 / -1;
 }
 
-.participant-signup__card > button,
-.participant-signup__error + button {
+.participant-signup__card>button,
+.participant-signup__error+button {
     margin-top: 12px;
 }
 
@@ -1055,7 +1099,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     }
 }
 
-/* ========== НАСТРОЙКИ ЗАПИСИ ========== */
 .signup-settings {
     width: min(calc(100% - 32px), 480px);
     max-height: calc(100% - 32px);
@@ -1072,7 +1115,7 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     background: rgb(0 0 0 / 45%);
 }
 
-.signup-settings > p,
+.signup-settings>p,
 .signup-settings__link {
     margin-bottom: 12px;
 }
@@ -1123,13 +1166,14 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin-top: 16px;
 }
 
-/* ========== РЕДАКТОР ШАБЛОНОВ ========== */
 .template_editor {
     gap: 16px;
     overflow-y: auto;
 }
 
-.template_editor > * { flex-shrink: 0; }
+.template_editor>* {
+    flex-shrink: 0;
+}
 
 .template_columns {
     display: grid;
@@ -1147,8 +1191,13 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     background: var(--tpu-white);
 }
 
-.template_fields legend { padding: 0 6px; }
-.template_fields h3 { margin-top: 16px; }
+.template_fields legend {
+    padding: 0 6px;
+}
+
+.template_fields h3 {
+    margin-top: 16px;
+}
 
 .template_grid {
     display: grid;
@@ -1157,14 +1206,18 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin-bottom: 14px;
 }
 
-.template_grid label, .template_actions label:has(.input) {
+.template_grid label,
+.template_actions label:has(.input) {
     display: grid;
     gap: 4px;
     min-width: 0;
     font-size: 14px;
 }
 
-.template_editor .input { width: 100%; min-width: 0; }
+.template_editor .input {
+    width: 100%;
+    min-width: 0;
+}
 
 .template_actions {
     display: flex;
@@ -1174,7 +1227,10 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin: 8px 0;
 }
 
-.template_actions .btn { flex: 0 0 auto; padding-inline: 14px; }
+.template_actions .btn {
+    flex: 0 0 auto;
+    padding-inline: 14px;
+}
 
 .template_preview {
     display: block;
@@ -1184,16 +1240,30 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     border: 1px solid var(--tpu-border);
 }
 
-.template_error { color: var(--danger); }
-.template_warnings { color: var(--warn); }
-.template_editor ul { padding-inline-start: 22px; overflow-wrap: anywhere; }
-.template_overflow { max-height: 220px; overflow-y: auto; }
-
-@media (max-width: 1100px) {
-    .template_columns { grid-template-columns: 1fr; }
+.template_error {
+    color: var(--danger);
 }
 
-/* ========== МОДАЛКА: КАРТОЧКА УЧАСТНИКА ========== */
+.template_warnings {
+    color: var(--warn);
+}
+
+.template_editor ul {
+    padding-inline-start: 22px;
+    overflow-wrap: anywhere;
+}
+
+.template_overflow {
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+@media (max-width: 1100px) {
+    .template_columns {
+        grid-template-columns: 1fr;
+    }
+}
+
 .participant_card_header {
     display: flex;
     gap: 24px;
@@ -1283,7 +1353,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     border-radius: 4px;
 }
 
-/* ========== МОДАЛКА: РОЛИ ========== */
 .role_permissions_block {
     display: flex;
     flex-direction: column;
@@ -1301,7 +1370,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     gap: 8px;
 }
 
-/* ========== МОДАЛКА: ТОКЕН ========== */
 .token_display {
     background: var(--tpu-gray-bg);
     padding: 16px;
@@ -1312,7 +1380,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     color: var(--tpu-dark);
 }
 
-/* ========== МОДАЛКА: КОД ПОДКЛЮЧЕНИЯ ========== */
 .pairing_code_display {
     background: var(--tpu-gray-bg);
     padding: 24px;
@@ -1326,7 +1393,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     color: var(--tpu-dark);
 }
 
-/* ========== НАСТРОЙКИ ОНЛАЙН-ЗАПИСИ (модалка) ========== */
 .signup_settings_consent {
     display: flex;
     flex-direction: column;
@@ -1360,7 +1426,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
 }
 
 
-/* ========== РЕДАКТОР ШАБЛОНОВ ========== */
 .template_editor {
     display: flex;
     flex-direction: column;
@@ -1371,33 +1436,32 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     min-height: 0;
 }
 
-.template_editor > * {
+.template_editor>* {
     flex-shrink: 0;
 }
 
-/* Заголовок и ссылка "К списку конференций" */
-.template_editor > a {
+.template_editor>a {
     font-size: 14px;
     color: var(--tpu-gray-text);
     text-decoration: none;
     margin-bottom: 8px;
     display: inline-block;
 }
-.template_editor > a:hover {
+
+.template_editor>a:hover {
     color: var(--tpu-green);
     text-decoration: underline;
 }
 
-.template_editor > h1 {
+.template_editor>h1 {
     margin-bottom: 4px;
 }
 
-.template_editor > p {
+.template_editor>p {
     color: var(--tpu-gray-text);
     margin-bottom: 16px;
 }
 
-/* Верхняя панель с селектом и кнопкой */
 .template_actions {
     display: flex;
     align-items: flex-end;
@@ -1413,7 +1477,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     font-size: 13px;
     font-weight: 600;
     color: var(--tpu-gray-text);
-    min-width: 250px;
 }
 
 .template_actions .input {
@@ -1422,10 +1485,9 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
 
 .template_actions .btn {
     flex: 0 0 auto;
-    padding: 10px 16px;
+    padding: 12.5px 16px;
 }
 
-/* Сетка колонок (форма + предпросмотр) */
 .template_columns {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
@@ -1434,7 +1496,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin-top: 16px;
 }
 
-/* Блоки полей */
 .template_fields {
     min-width: 0;
     margin: 0 0 14px;
@@ -1454,7 +1515,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     margin-bottom: 12px;
 }
 
-/* Сетка для инпутов внутри полей */
 .template_grid {
     display: grid;
     gap: 12px;
@@ -1475,7 +1535,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     min-width: 0;
 }
 
-/* Предпросмотр */
 .template_preview {
     display: block;
     max-width: 100%;
@@ -1486,7 +1545,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     background: var(--tpu-gray-bg);
 }
 
-/* Сообщения */
 .template_error {
     color: var(--danger);
     font-size: 14px;
@@ -1512,7 +1570,6 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     padding-inline-start: 22px;
 }
 
-/* Адаптивность */
 @media (max-width: 1100px) {
     .template_columns {
         grid-template-columns: 1fr;
@@ -1528,6 +1585,7 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     cursor: pointer;
     user-select: none;
     grid-column: 1 / -1;
+    height: 31px;
 }
 
 .template_checkbox input[type="checkbox"] {
@@ -1553,4 +1611,9 @@ h2 { font-size: 18px; margin-bottom: 16px; color: var(--tpu-dark); font-weight: 
     display: flex;
     gap: 12px;
     margin-left: auto;
+}
+
+
+.template_actions span {
+    padding-left: 2px;
 }

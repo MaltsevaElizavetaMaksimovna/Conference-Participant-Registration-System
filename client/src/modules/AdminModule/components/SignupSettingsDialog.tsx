@@ -62,7 +62,7 @@ export function SignupSettingsDialog({ conference, onClose }: Props) {
                 </div>
 
                 <div className="modal_content">
-                    <p className="modal_hint">{conference.title}</p>
+                    <h1 className="modal_hint">{conference.title}</h1>
                     
                     {signupSettings ? (
                         <>
