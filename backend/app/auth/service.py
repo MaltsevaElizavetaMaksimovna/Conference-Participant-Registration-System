@@ -38,13 +38,12 @@ async def _guarded[T](gate: asyncio.Semaphore | None, fn: Callable[..., T], *arg
 
 
 async def build_me(session: AsyncSession, user: StaffUser, permissions: list[str]) -> MeOut:
-    role = await session.get(Role, user.role_id)
-    assert role is not None  # role_id NOT NULL + FK
+    role = await session.get(Role, user.role_id) if user.role_id is not None else None
     return MeOut(
         id=user.id,
         full_name=user.full_name,
         login=user.login,
-        role=RoleRef(id=role.id, name=role.name),
+        role=RoleRef(id=role.id, name=role.name) if role is not None else None,
         permissions=as_codes(permissions),
         panel_printer_id=user.panel_printer_id,
     )
@@ -99,6 +98,12 @@ async def authenticate(
         raise AppError("invalid_credentials", "Неверный логин или пароль", 401)
     if user.is_blocked:
         raise AppError("user_blocked", "Учётная запись заблокирована", 403)
+    if user.role_id is None:
+        raise AppError(
+            "user_blocked",
+            "Роль сотрудника удалена. Обратитесь к администратору для назначения новой роли",
+            403,
+        )
     # Успешный вход снимает блокировку пары (ip, логин), но не общий бюджет IP:
     # иначе одна валидная учётка обнуляла бы защиту от перебора с этого адреса.
     limiter.reset(key)

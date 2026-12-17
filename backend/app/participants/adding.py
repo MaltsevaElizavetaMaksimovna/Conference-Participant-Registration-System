@@ -52,6 +52,11 @@ async def add_participant(
         middle_name=body.middle_name,
         position=body.position,
         organization=body.organization,
+        last_name_en=body.last_name_en,
+        first_name_en=body.first_name_en,
+        middle_name_en=body.middle_name_en,
+        position_en=body.position_en,
+        organization_en=body.organization_en,
         is_manual_added=True,
         search_norm=compute_search_norm(body.last_name, body.first_name, body.middle_name),
     )

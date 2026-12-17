@@ -45,6 +45,11 @@ def _form(revision: str = "0" * 64) -> dict[str, str | bool]:
         "request_id": str(uuid4()),
         "last_name": "Иванова",
         "first_name": "Анна",
+        "last_name_en": "Ivanova",
+        "first_name_en": "Anna",
+        "middle_name_en": "Sergeevna",
+        "position_en": "Engineer",
+        "organization_en": "TPU",
         "email": "anna@example.test",
         "consent": True,
         "consent_revision": revision,
@@ -181,6 +186,13 @@ async def test_signup_to_terminal_and_mail(
     participant = await db.get(Participant, signup.participant_id)
     assert participant is not None
     assert (participant.status, participant.is_manual_added) == ("not_registered", False)
+    assert (
+        participant.last_name_en,
+        participant.first_name_en,
+        participant.middle_name_en,
+        participant.position_en,
+        participant.organization_en,
+    ) == ("Ivanova", "Anna", "Sergeevna", "Engineer", "TPU")
     checked_in = await confirm(admin_client, terminal_token, participant.id, found["scan_id"])
     assert checked_in.status_code == 200 and checked_in.json()["result"] == "registered"
     assert (await scan(admin_client, terminal_token, code))["result"] == "already_registered"

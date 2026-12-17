@@ -114,6 +114,7 @@ class _UnhandledHttpErrors:
             await self.app(scope, receive, track_start)
         except Exception as exc:
             route = getattr(scope.get("route"), "path", "<unknown>")
+            # Не пишем текст исключения: в нём могут быть ПДн, токены или параметры запроса.
             log.error(
                 "Необработанное исключение: %s %s (%s)", scope["method"], route, type(exc).__name__
             )

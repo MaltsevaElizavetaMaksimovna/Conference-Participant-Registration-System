@@ -112,29 +112,17 @@ async def update_printer(
 
 
 async def delete_printer(session: AsyncSession, printer_id: int) -> None:
-    """Удалить принтер, отвязав его от терминалов и сотрудников.
+    """Удалить принтер, отвязав его от терминалов, сотрудников и истории печати.
 
-    История печати хранит `printer_id` обязательным: если у принтера есть задания,
-    удалять его нельзя, иначе потеряется/осиротеет история печати.
+    Задания печати остаются в истории с `printer_id = NULL`. Терминалы перестают
+    печатать через этот принтер; агент с его токеном больше не авторизуется.
     """
     printer = await session.get(Printer, printer_id, with_for_update=True)
     if printer is None:
         raise _printer_not_found()
-    jobs_count = (
-        await session.scalar(
-            select(func.count()).select_from(PrintJob).where(PrintJob.printer_id == printer_id)
-        )
-        or 0
+    await session.execute(
+        update(PrintJob).where(PrintJob.printer_id == printer_id).values(printer_id=None)
     )
-    if jobs_count:
-        await session.rollback()
-        raise AppError(
-            "printer_in_use",
-            "К принтеру привязаны задания печати — удалить его нельзя. "
-            "Можно отвязать принтер от терминала и оставить в архиве",
-            409,
-            {"print_jobs_count": jobs_count},
-        )
     await session.execute(
         update(Terminal).where(Terminal.printer_id == printer_id).values(printer_id=None)
     )

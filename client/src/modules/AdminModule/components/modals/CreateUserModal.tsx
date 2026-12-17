@@ -20,7 +20,7 @@ export const CreateUserModal = ({ onClose, user }: CreateUserModalProps) => {
         full_name: user?.full_name ?? '',
         login: user?.login ?? '',
         password: '',
-        role_id: user?.role.id.toString() ?? '',
+        role_id: user?.role?.id.toString() ?? '',
     });
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
@@ -127,7 +127,7 @@ export const CreateUserModal = ({ onClose, user }: CreateUserModalProps) => {
                             required
                         >
                             <option value="">-- Выберите роль --</option>
-                            {user && !roles.some(role => role.id === user.role.id) && (
+                            {user?.role && !roles.some(role => role.id === user.role?.id) && (
                                 <option value={user.role.id}>{user.role.name}</option>
                             )}
                             {roles.map(r => (

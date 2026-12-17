@@ -67,7 +67,6 @@ CONTRACT: set[tuple[str, str]] = {
     ("POST", "/api/admin/printers"),
     ("PUT", "/api/admin/printers/{}"),
     ("DELETE", "/api/admin/printers/{}"),
-    ("POST", "/api/admin/printers/{}/pairing-code"),
     ("POST", "/api/admin/printers/{}/token"),
     ("GET", "/api/admin/roles"),
     ("POST", "/api/admin/roles"),
@@ -98,7 +97,6 @@ CONTRACT: set[tuple[str, str]] = {
     ("GET", "/api/conferences"),
     ("GET", "/api/conferences/active"),
     ("GET", "/api/events/stream"),
-    ("POST", "/api/pairing/agent"),
     ("POST", "/api/pairing/terminal"),
     ("POST", "/api/pairing/terminal/status"),
     ("GET", "/api/participants"),
@@ -199,13 +197,11 @@ REAL: set[tuple[str, str]] = {
     ("GET", "/api/conferences"),
     ("POST", "/api/admin/conferences/{}/pairing-code"),
     ("GET", "/api/admin/conferences/{}/import-template.xlsx"),
-    ("POST", "/api/admin/printers/{}/pairing-code"),
     ("GET", "/api/admin/terminal-pairings"),
     ("POST", "/api/admin/terminal-pairings/{}/approve"),
     ("POST", "/api/admin/terminal-pairings/{}/reject"),
     ("POST", "/api/pairing/terminal"),
     ("POST", "/api/pairing/terminal/status"),
-    ("POST", "/api/pairing/agent"),
     ("GET", "/api/admin/conferences/{}/signup"),
     ("PUT", "/api/admin/conferences/{}/signup"),
     ("GET", "/api/public/signup/{}"),
@@ -271,7 +267,7 @@ async def test_openapi_has_all_contract_paths(client: httpx.AsyncClient) -> None
         "missing": sorted(CONTRACT - set(ops)),
         "extra": sorted(set(ops) - CONTRACT),
     }
-    assert len(CONTRACT) == 89
+    assert len(CONTRACT) == 87
 
 
 async def test_every_operation_is_tagged_and_named(client: httpx.AsyncClient) -> None:

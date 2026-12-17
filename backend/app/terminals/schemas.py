@@ -226,14 +226,3 @@ class TerminalPairingApproveIn(BaseModel):
     windows_printer_name: str | None = Field(
         default=None, max_length=200, description="Имя очереди Windows для нового принтера"
     )
-
-
-# --------------------------------------------------------------- pairing агента
-
-
-class AgentPairIn(BaseModel):
-    code: str = Field(min_length=4, max_length=32, examples=["K7F2-QMX9"])
-
-
-class AgentPairOut(BaseModel):
-    token: str = Field(description="Токен агента печати для `Authorization: Agent <token>`")

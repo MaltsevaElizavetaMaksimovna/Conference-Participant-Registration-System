@@ -26,7 +26,8 @@ class PrintJob(Base):
     # NULL у пробной печати
     participant_id: Mapped[int | None] = fk("participant.id", nullable=True)
     badge_token_id: Mapped[int | None] = fk("badge_token.id", nullable=True)
-    printer_id: Mapped[int] = fk("printer.id")
+    # NULL — принтер удалён из админки; само задание остаётся в истории.
+    printer_id: Mapped[int | None] = fk("printer.id", nullable=True)
     kind: Mapped[str]
     sides: Mapped[int] = mapped_column(SmallInteger)
     # Только для пробной печати: шаблон и картинка выбираются при выдаче задания агенту (PR-05)

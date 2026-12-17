@@ -20,6 +20,11 @@ class SignupIn(BaseModel):
     middle_name: Detail | None = None
     organization: Detail | None = None
     position: Detail | None = None
+    last_name_en: Name | None = None
+    first_name_en: Name | None = None
+    middle_name_en: Name | None = None
+    position_en: Detail | None = None
+    organization_en: Detail | None = None
     email: Annotated[str, StringConstraints(max_length=254)]
     consent: Literal[True]
     consent_revision: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
@@ -47,7 +52,18 @@ class SignupIn(BaseModel):
             raise ValueError("Укажите действительный адрес электронной почты")
         return value
 
-    @field_validator("first_name", "last_name", "middle_name", "organization", "position")
+    @field_validator(
+        "first_name",
+        "last_name",
+        "middle_name",
+        "organization",
+        "position",
+        "last_name_en",
+        "first_name_en",
+        "middle_name_en",
+        "organization_en",
+        "position_en",
+    )
     @classmethod
     def clean_text(cls, value: str | None) -> str | None:
         if value and any(ord(char) < 32 or ord(char) == 127 for char in value):

@@ -161,7 +161,7 @@ export interface paths {
         post?: never;
         /**
          * Удалить роль
-         * @description Разрешение: `users.manage`. Роль, назначенная хотя бы одному сотруднику, удалению не подлежит: `409 role_in_use` (`details.users_count`).
+         * @description Разрешение: `users.manage`. Роль удаляется всегда. Сотрудники с этой ролью остаются в системе без роли, их сессии отзываются. Нельзя удалить роль, если после этого не останется ни одного действующего администратора (`409 last_admin_permission`).
          */
         delete: operations["roles_delete"];
         options?: never;
@@ -227,7 +227,11 @@ export interface paths {
          */
         put: operations["users_update"];
         post?: never;
-        delete?: never;
+        /**
+         * Удалить сотрудника
+         * @description Разрешение: `users.manage`. Нельзя удалить собственную учётную запись (`409 cannot_delete_self`) и оставить систему без администратора (`409 last_admin_permission`). Сессии сотрудника завершаются; ссылки в истории сохраняются и обнуляются.
+         */
+        delete: operations["users_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -315,7 +319,11 @@ export interface paths {
          */
         put: operations["conferences_update"];
         post?: never;
-        delete?: never;
+        /**
+         * Удалить конференцию
+         * @description Разрешение: `conferences.manage`. Удалить можно любую конференцию, включая активную и содержащую участников: участники, история, задания печати, шаблоны, доп. поля, заявки, коды и журналы удаляются, а терминалы отвязываются.
+         */
+        delete: operations["conferences_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -815,7 +823,11 @@ export interface paths {
          */
         put: operations["admin_printers_update"];
         post?: never;
-        delete?: never;
+        /**
+         * Удалить принтер
+         * @description Разрешение: `devices.manage`. Принтер удаляется всегда: терминалы, сотрудники и заявки отвязываются, задания печати остаются в истории без принтера.
+         */
+        delete: operations["admin_printers_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -835,26 +847,6 @@ export interface paths {
          * @description Разрешение: `devices.manage`. Токен показывается **один раз** (в базе только его хэш); предыдущий перестаёт работать.
          */
         post: operations["admin_printers_token"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/printers/{printer_id}/pairing-code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Выдать код подключения агента печати
-         * @description Разрешение: `devices.manage`. Код показывается **один раз**, живёт 30 минут. Агент обменивает его на токен через `POST /api/pairing/agent`; старый токен агента при этом перестаёт работать.
-         */
-        post: operations["admin_printers_pairing_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1231,7 +1223,11 @@ export interface paths {
          */
         put: operations["admin_terminals_update"];
         post?: never;
-        delete?: never;
+        /**
+         * Удалить терминал
+         * @description Разрешение: `devices.manage`. Терминал удаляется в любом состоянии: он сразу отключается, его токен перестаёт работать. Ссылки в истории (регистрации, задания печати, журнал, заявки) сохраняются и обнуляются.
+         */
+        delete: operations["admin_terminals_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1291,26 +1287,6 @@ export interface paths {
          * @description Без токена. Секрет заявки обязателен. Пока `pending` — ждите; `approved`/`claimed` — в ответе `token`, сохраните его и работайте с `Authorization: Terminal <token>`; `rejected`/`expired` — покажите сообщение и запросите новый код. Токен выводится из секрета. До истечения срока заявки повторный опрос вернёт действующий токен. Если токен отозван или срок выдачи истёк, вернётся `410 pairing_expired`.
          */
         post: operations["pairing_terminal_status"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/pairing/agent": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Обменять код на токен агента печати
-         * @description Без авторизации. Код выдаёт администратор на принтер (показывается один раз, живёт 30 минут). В ответе токен `agt_…`; агент сохраняет его у себя. Повторный обмен того же кода невозможен.
-         */
-        post: operations["pairing_agent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1410,6 +1386,42 @@ export interface paths {
          */
         get: operations["public_profile_photo"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/signup/{conference_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Signup Info */
+        get: operations["signup_info"];
+        put?: never;
+        /** Signup Create */
+        post: operations["signup_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/conferences/{conference_id}/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Signup Settings Get */
+        get: operations["signup_settings_get"];
+        /** Signup Settings Put */
+        put: operations["signup_settings_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1528,22 +1540,6 @@ export interface components {
              * @example 2
              */
             gap_mm: number;
-        };
-        /** AgentPairIn */
-        AgentPairIn: {
-            /**
-             * Code
-             * @example K7F2-QMX9
-             */
-            code: string;
-        };
-        /** AgentPairOut */
-        AgentPairOut: {
-            /**
-             * Token
-             * @description Токен агента печати для `Authorization: Agent <token>`
-             */
-            token: string;
         };
         /** AgentResultIn */
         AgentResultIn: {
@@ -2436,7 +2432,7 @@ export interface components {
              * @example reg1
              */
             login: string;
-            role: components["schemas"]["RoleRef"];
+            role?: components["schemas"]["RoleRef"] | null;
             /**
              * Permissions
              * @description Разрешения роли; по ним фронт показывает или прячет разделы панели
@@ -2754,6 +2750,16 @@ export interface components {
             position?: string | null;
             /** Organization */
             organization?: string | null;
+            /** Last Name En */
+            last_name_en?: string | null;
+            /** First Name En */
+            first_name_en?: string | null;
+            /** Middle Name En */
+            middle_name_en?: string | null;
+            /** Position En */
+            position_en?: string | null;
+            /** Organization En */
+            organization_en?: string | null;
             /**
              * With Sticker
              * @description Печатать ли наклейку сразу (только при `register=true`)
@@ -3106,20 +3112,6 @@ export interface components {
              */
             last_seen_at: string | null;
         };
-        /** PrinterPairingCodeOut */
-        PrinterPairingCodeOut: {
-            /**
-             * Code
-             * @description Код для агента печати. Показывается один раз
-             * @example K7F2-QMX9
-             */
-            code: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-        };
         /** PrinterTokenOut */
         PrinterTokenOut: {
             /**
@@ -3399,6 +3391,88 @@ export interface components {
              * @example ООО Ромашка
              */
             organization: string;
+        };
+        /** SignupConferenceOut */
+        SignupConferenceOut: {
+            /** Title */
+            title: string;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Venue */
+            venue: string | null;
+            /** Consent Text */
+            consent_text: string;
+            /** Consent Revision */
+            consent_revision: string;
+        };
+        /** SignupIn */
+        SignupIn: {
+            /** Last Name */
+            last_name: string;
+            /** First Name */
+            first_name: string;
+            /** Middle Name */
+            middle_name?: string | null;
+            /** Organization */
+            organization?: string | null;
+            /** Position */
+            position?: string | null;
+            /** Last Name En */
+            last_name_en?: string | null;
+            /** First Name En */
+            first_name_en?: string | null;
+            /** Middle Name En */
+            middle_name_en?: string | null;
+            /** Position En */
+            position_en?: string | null;
+            /** Organization En */
+            organization_en?: string | null;
+            /** Email */
+            email: string;
+            /**
+             * Consent
+             * @constant
+             */
+            consent: true;
+            /** Consent Revision */
+            consent_revision: string;
+            /**
+             * Request Id
+             * Format: uuid4
+             */
+            request_id: string;
+        };
+        /** SignupOut */
+        SignupOut: {
+            /** Qr Png Base64 */
+            qr_png_base64: string;
+            /**
+             * Mail Status
+             * @enum {string}
+             */
+            mail_status: "pending" | "accepted" | "failed" | "skipped";
+        };
+        /** SignupSettings */
+        SignupSettings: {
+            /** Enabled */
+            enabled: boolean;
+            /** Consent Text */
+            consent_text?: string | null;
+        };
+        /** SignupSettingsUpdate */
+        SignupSettingsUpdate: {
+            /** Enabled */
+            enabled: boolean;
+            /** Consent Text */
+            consent_text?: string | null;
         };
         /** TemplateElement */
         TemplateElement: {
@@ -3714,7 +3788,7 @@ export interface components {
             enabled: boolean;
             /**
              * Conference Id
-             * @description Конференция, которую обслуживает терминал; null — legacy-привязка к активной
+             * @description Конференция, которую обслуживает терминал; null — терминал ни к какой конференции не привязан (ping вернёт conference=null)
              */
             conference_id?: number | null;
             /**
@@ -4011,7 +4085,8 @@ export interface components {
              * @example reg1
              */
             login: string;
-            role: components["schemas"]["RoleRef"];
+            /** @description Роль сотрудника; null — роль удалена и ещё не назначена новая */
+            role?: components["schemas"]["RoleRef"] | null;
             /**
              * Is Blocked
              * @example false
@@ -4565,7 +4640,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
-            /** @description `role_in_use`: роль назначена сотрудникам */
+            /** @description `last_admin_permission`: не останется администратора */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4811,6 +4886,74 @@ export interface operations {
                 };
             };
             /** @description `validation_error`: `details.fields = {поле: сообщение}` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    users_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Защита от CSRF: для запросов сотрудника, меняющих данные, значение `rs`. */
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthenticated`: нет действующей сессии / токена */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `forbidden`: не хватает разрешения */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `user_not_found`: сотрудника нет */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `cannot_delete_self`: собственная учётная запись; `last_admin_permission` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `validation_error`: см. `details.fields` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5171,6 +5314,65 @@ export interface operations {
                 };
             };
             /** @description `validation_error`: `details.fields = {поле: сообщение}` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    conferences_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Защита от CSRF: для запросов сотрудника, меняющих данные, значение `rs`. */
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                conference_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthenticated`: нет действующей сессии / токена */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `forbidden`: не хватает разрешения */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `conference_not_found`: конференции нет */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `validation_error`: см. `details.fields` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6855,7 +7057,7 @@ export interface operations {
             };
         };
     };
-    admin_printers_token: {
+    admin_printers_delete: {
         parameters: {
             query?: never;
             header?: {
@@ -6870,13 +7072,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["PrinterTokenOut"];
-                };
+                content?: never;
             };
             /** @description `unauthenticated`: нет действующей сессии / токена */
             401: {
@@ -6916,7 +7116,7 @@ export interface operations {
             };
         };
     };
-    admin_printers_pairing_code: {
+    admin_printers_token: {
         parameters: {
             query?: never;
             header?: {
@@ -6936,7 +7136,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PrinterPairingCodeOut"];
+                    "application/json": components["schemas"]["PrinterTokenOut"];
                 };
             };
             /** @description `unauthenticated`: нет действующей сессии / токена */
@@ -7908,6 +8108,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
+            /** @description `too_many_requests`: слишком частые запросы */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
         };
     };
     terminal_confirm: {
@@ -7980,6 +8189,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorOut"];
                 };
             };
+            /** @description `too_many_requests`: слишком частые запросы */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
         };
     };
     terminal_report_error: {
@@ -8042,6 +8260,15 @@ export interface operations {
             };
             /** @description `terminal_disabled`: «Терминал не работает, воспользуйтесь соседним» */
             423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `too_many_requests`: слишком частые запросы */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8298,6 +8525,65 @@ export interface operations {
             };
         };
     };
+    admin_terminals_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Защита от CSRF: для запросов сотрудника, меняющих данные, значение `rs`. */
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                terminal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthenticated`: нет действующей сессии / токена */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `forbidden`: не хватает разрешения */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `terminal_not_found`: терминала нет */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `validation_error`: см. `details.fields` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     admin_terminals_token: {
         parameters: {
             query?: never;
@@ -8452,66 +8738,6 @@ export interface operations {
             };
             /** @description `validation_error`: см. `details.fields` */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
-    pairing_agent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentPairIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentPairOut"];
-                };
-            };
-            /** @description `not_found`: объект не найден */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description `gone`: срок действия истёк */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description `validation_error`: см. `details.fields` */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description `too_many_requests`: слишком много попыток */
-            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8815,6 +9041,240 @@ export interface operations {
             };
             /** @description `too_many_requests`: слишком частые запросы с одного адреса; `details.retry_after_s` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    signup_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conference_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupConferenceOut"];
+                };
+            };
+            /** @description Запись закрыта или конференция не найдена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `validation_error`: см. `details.fields` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    signup_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conference_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupOut"];
+                };
+            };
+            /** @description Запись закрыта или конференция не найдена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Заявка не создана */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `validation_error`: см. `details.fields` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Слишком много попыток */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    signup_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conference_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupSettings"];
+                };
+            };
+            /** @description `unauthenticated`: нет действующей сессии / токена */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `forbidden`: не хватает разрешения */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `not_found`: объект не найден */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `validation_error`: см. `details.fields` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    signup_settings_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Защита от CSRF: для запросов сотрудника, меняющих данные, значение `rs`. */
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                conference_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupSettings"];
+                };
+            };
+            /** @description `unauthenticated`: нет действующей сессии / токена */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `forbidden`: не хватает разрешения */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `not_found`: объект не найден */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Текст согласия на обработку данных не настроен */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description `validation_error`: см. `details.fields` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

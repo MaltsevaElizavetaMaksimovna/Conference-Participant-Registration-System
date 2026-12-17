@@ -69,6 +69,11 @@ async def create_signup(
             middle_name=body.middle_name,
             organization=body.organization,
             position=body.position,
+            last_name_en=body.last_name_en,
+            first_name_en=body.first_name_en,
+            middle_name_en=body.middle_name_en,
+            organization_en=body.organization_en,
+            position_en=body.position_en,
             search_norm=compute_search_norm(body.last_name, body.first_name, body.middle_name),
         )
         session.add(participant)

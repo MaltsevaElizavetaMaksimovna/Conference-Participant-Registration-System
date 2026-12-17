@@ -19,6 +19,9 @@ def test_invitation_has_one_named_qr_attachment_and_readable_bodies() -> None:
     parsed = BytesParser(policy=policy.default).parsebytes(built.as_bytes(policy=policy.SMTP))
 
     assert str(parsed["Subject"]) == "QR-приглашение: Роботы & люди <2026> Секция ТПУ"
+    assert parsed["Date"] is not None
+    assert str(parsed["Message-ID"]).endswith("@example.test>")
+    assert str(parsed["Auto-Submitted"]) == "auto-generated"
     (qr,) = [part for part in parsed.walk() if part.get_content_maintype() == "image"]
     assert qr.get_filename() == "invitation.png"
     assert qr.get_content_disposition() == "attachment"

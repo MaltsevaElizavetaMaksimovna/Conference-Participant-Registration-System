@@ -109,8 +109,10 @@ async def roles_update(
     operation_id="roles_delete",
     summary="Удалить роль",
     description=(
-        "Разрешение: `users.manage`. Роль, назначенная хотя бы одному сотруднику, удалению "
-        "не подлежит: `409 role_in_use` (`details.users_count`)."
+        "Разрешение: `users.manage`. Роль удаляется всегда. Сотрудники с этой ролью "
+        "остаются в системе без роли, их сессии отзываются. Нельзя удалить роль, если "
+        "после этого не останется ни одного действующего администратора "
+        "(`409 last_admin_permission`)."
     ),
     status_code=204,
     response_class=Response,
@@ -119,7 +121,7 @@ async def roles_update(
         401,
         403,
         (404, "`role_not_found`: роли нет"),
-        (409, "`role_in_use`: роль назначена сотрудникам"),
+        (409, "`last_admin_permission`: не останется администратора"),
     ),
 )
 async def roles_delete(role_id: int, session: AsyncSession = Depends(get_session)) -> None:

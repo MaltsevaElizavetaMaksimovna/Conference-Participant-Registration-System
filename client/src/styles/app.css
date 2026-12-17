@@ -529,6 +529,7 @@ h2 {
 
 .table_wrapper {
     flex: 1;
+    overflow-x: auto;
     overflow-y: auto;
     background: var(--tpu-white);
     border-radius: 8px;
@@ -608,7 +609,9 @@ h2 {
 
 .actions_cell {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
+    min-width: 0;
 }
 
 .icon_btn {
@@ -622,6 +625,34 @@ h2 {
     font-family: inherit;
     font-weight: 500;
     transition: all 0.15s;
+    white-space: nowrap;
+}
+
+.conference_table {
+    min-width: 1120px;
+}
+
+.conference_table th {
+    white-space: nowrap;
+}
+
+.conference_title_cell {
+    min-width: 190px;
+    overflow-wrap: anywhere;
+}
+
+.conference_dates_cell {
+    min-width: 155px;
+    white-space: nowrap;
+}
+
+.conference_actions {
+    min-width: 360px;
+    max-width: 660px;
+}
+
+.conference_actions .icon_btn {
+    padding: 6px 10px;
 }
 
 .icon_btn_link {

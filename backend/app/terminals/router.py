@@ -16,8 +16,6 @@ from app.terminals import confirm_flow, pairing, print_status, report_flow, scan
 from app.terminals.deps import CurrentTerminal, get_current_terminal
 from app.terminals.ratelimit import get_pairing_limiter, get_terminal_write_limiter
 from app.terminals.schemas import (
-    AgentPairIn,
-    AgentPairOut,
     ConfirmIn,
     ConfirmOut,
     PingOut,
@@ -315,8 +313,8 @@ async def admin_terminals_token(terminal_id: int, session: Session) -> TerminalT
     operation_id="admin_terminals_delete",
     summary="Удалить терминал",
     description=(
-        "Разрешение: `devices.manage`. Удалить можно только отключённый терминал "
-        "(`enabled=false`); включённый сначала отключают. Ссылки в истории (регистрации, "
+        "Разрешение: `devices.manage`. Терминал удаляется в любом состоянии: он сразу "
+        "отключается, его токен перестаёт работать. Ссылки в истории (регистрации, "
         "задания печати, журнал, заявки) сохраняются и обнуляются."
     ),
     status_code=204,
@@ -326,7 +324,6 @@ async def admin_terminals_token(terminal_id: int, session: Session) -> TerminalT
         401,
         403,
         (404, "`terminal_not_found`: терминала нет"),
-        (409, "`terminal_enabled`: терминал включён, сначала отключите его"),
     ),
 )
 async def admin_terminals_delete(terminal_id: int, session: Session) -> None:
@@ -410,24 +407,6 @@ async def pairing_terminal_status(
         token=token,
         message=message,
     )
-
-
-@pairing_router.post(
-    "/agent",
-    operation_id="pairing_agent",
-    summary="Обменять код на токен агента печати",
-    description=(
-        "Без авторизации. Код выдаёт администратор на принтер (показывается один раз, "
-        "живёт 30 минут). В ответе токен `agt_…`; агент сохраняет его у себя. Повторный "
-        "обмен того же кода невозможен."
-    ),
-    response_model=AgentPairOut,
-    responses=err(404, 410, (429, "`too_many_requests`: слишком много попыток")),
-)
-async def pairing_agent(body: AgentPairIn, request: Request, session: Session) -> AgentPairOut:
-    _limit_pairing(request)
-    token = await pairing.pair_agent(session, body.code, request.app.state.settings.secret_key)
-    return AgentPairOut(token=token)
 
 
 @admin_pairing_router.get(

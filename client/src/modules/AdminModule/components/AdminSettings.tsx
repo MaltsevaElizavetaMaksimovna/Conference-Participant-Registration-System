@@ -48,6 +48,11 @@ function formatPairingDate(iso: string): string {
     });
 }
 
+function formatDate(iso: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    return match ? `${match[3]}.${match[2]}.${match[1]}` : iso;
+}
+
 export const AdminSettings = () => {
     const dispatch = useAppDispatch();
     const user = useAppSelector(state => state.authReducer.user);
@@ -131,31 +136,26 @@ export const AdminSettings = () => {
     };
 
     const handleDeleteRole = (id: number, name: string) => {
-        if (window.confirm(`Вы уверены, что хотите удалить роль "${name}"?`)) {
+        if (window.confirm(`Удалить роль "${name}"? Сотрудники с этой ролью потеряют доступ, пока им не назначат другую роль.`)) {
             dispatch(deleteRole(id)).unwrap().catch(() => {
-                alert('Не удалось удалить роль. Возможно, она назначена сотрудникам.');
+                alert('Не удалось удалить роль. Возможно, это роль последнего администратора.');
             });
         }
     };
 
     const handleDeleteConference = (c: ConferenceOut) => {
-        if (c.is_active) {
-            alert('Нельзя удалить активную конференцию. Сначала сделайте активной другую.');
-            return;
-        }
-        if (window.confirm(`Удалить конференцию "${c.title}"? Это действие нельзя отменить.`)) {
+        const participants = c.participants_total > 0
+            ? ` Вместе с ней будут удалены участники (${c.participants_total}) и все данные конференции.`
+            : '';
+        if (window.confirm(`Удалить конференцию "${c.title}"?${participants} Это действие нельзя отменить.`)) {
             dispatch(deleteConference(c.id)).unwrap().catch((err) => {
-                alert(err?.message || 'Не удалось удалить конференцию. Возможно, к ней привязаны участники.');
+                alert(err?.message || 'Не удалось удалить конференцию.');
             });
         }
     };
 
     const handleDeleteTerminal = (t: TerminalOut) => {
-        if (t.enabled) {
-            alert('Нельзя удалить включённый терминал. Сначала отключите его.');
-            return;
-        }
-        if (window.confirm(`Удалить терминал "${t.name}"?`)) {
+        if (window.confirm(`Удалить терминал "${t.name}"? Он будет отключён, а его токен перестанет работать.`)) {
             dispatch(deleteTerminal(t.id)).unwrap().catch((err) => {
                 alert(err?.message || 'Не удалось удалить терминал.');
             });
@@ -216,7 +216,7 @@ export const AdminSettings = () => {
                         </button>
                     </div>
                     <div className="table_wrapper">
-                        <table className="table">
+                        <table className="table conference_table">
                             <thead>
                                 <tr>
                                     <th>Название</th>
@@ -229,12 +229,15 @@ export const AdminSettings = () => {
                             <tbody>
                                 {conferences.map(c => (
                                     <tr key={c.id}>
-                                        <td>
+                                        <td className="conference_title_cell">
                                             {c.title}
                                             {c.venue && <div className="settings_table_sub">{c.venue}</div>}
                                         </td>
-                                        <td>
-                                            {c.date_from} — {c.date_to}
+                                        <td className="conference_dates_cell">
+                                            <div>
+                                                {formatDate(c.date_from)}
+                                                {c.date_from !== c.date_to && ` — ${formatDate(c.date_to)}`}
+                                            </div>
                                             {c.time_from && c.time_to && (
                                                 <div className="settings_table_sub">
                                                     {c.time_from.slice(0, 5)}–{c.time_to.slice(0, 5)}
@@ -251,7 +254,7 @@ export const AdminSettings = () => {
                                             {c.id !== currentId && !c.is_active && <span className="badge badge_muted">—</span>}
                                         </td>
                                         <td>
-                                            <div className="actions_cell">
+                                            <div className="actions_cell conference_actions">
                                                 {c.id !== currentId && (
                                                     <button className="icon_btn" onClick={() => dispatch(selectConference(c.id))}>
                                                         Сделать рабочей
@@ -278,16 +281,12 @@ export const AdminSettings = () => {
                                                     Онлайн-запись
                                                 </button>
                                                 <button className="icon_btn" onClick={() => setConferenceModal(c)}>Изменить</button>
-                                                {!c.is_active && (
-                                                    <button
-                                                        className="icon_btn icon_btn_danger"
-                                                        onClick={() => handleDeleteConference(c)}
-                                                    >
-                                                        Удалить
-                                                    </button>
-                                                )
-
-                                                }
+                                                <button
+                                                    className="icon_btn icon_btn_danger"
+                                                    onClick={() => handleDeleteConference(c)}
+                                                >
+                                                    Удалить
+                                                </button>
                                             </div>
                                         </td>
                                     </tr>
@@ -467,7 +466,7 @@ export const AdminSettings = () => {
                                     <tr key={u.id}>
                                         <td>{u.full_name}</td>
                                         <td>{u.login}</td>
-                                        <td>{u.role.name}</td>
+                                        <td>{u.role?.name ?? 'Без роли'}</td>
                                         <td>
                                             {u.is_blocked
                                                 ? <span className="badge badge_muted">Заблокирован</span>

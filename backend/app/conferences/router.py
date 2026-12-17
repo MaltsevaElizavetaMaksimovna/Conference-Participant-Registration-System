@@ -114,10 +114,9 @@ async def conferences_activate(
     operation_id="conferences_delete",
     summary="Удалить конференцию",
     description=(
-        "Разрешение: `conferences.manage`. Удалить можно только неактивную конференцию "
-        "без участников. Её шаблоны, доп. поля, заявки терминалов и служебные журналы "
-        "очищаются, терминалы отвязываются. Конференция с участниками — `409 "
-        "conference_in_use`; активная — `409 conference_active`."
+        "Разрешение: `conferences.manage`. Удалить можно любую конференцию, включая "
+        "активную и содержащую участников: участники, история, задания печати, шаблоны, "
+        "доп. поля, заявки, коды и журналы удаляются, а терминалы отвязываются."
     ),
     status_code=204,
     response_class=Response,
@@ -126,7 +125,6 @@ async def conferences_activate(
         401,
         403,
         _NOT_FOUND,
-        (409, "`conference_active`: конференция активна; `conference_in_use`: есть участники"),
     ),
 )
 async def conferences_delete(

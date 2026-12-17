@@ -15,8 +15,6 @@ class Printer(Base):
     __table_args__ = (
         CheckConstraint("density BETWEEN 0 AND 15", name="density"),
         CheckConstraint("speed BETWEEN 1 AND 6", name="speed"),
-        # Одноразовый код подключения агента печати: в БД только хеш
-        Index("uq_printer_pairing_code_hash", "pairing_code_hash", unique=True),
     )
 
     id: Mapped[int] = pk()
@@ -24,9 +22,6 @@ class Printer(Base):
     # sha256 hex токена агента печати
     agent_token_hash: Mapped[str | None] = mapped_column(unique=True)
     windows_printer_name: Mapped[str | None]
-    # Одноразовый код для агента печати (показывается один раз, живёт ограниченно)
-    pairing_code_hash: Mapped[str | None]
-    pairing_code_expires_at: Mapped[datetime | None]
     dpi: Mapped[int] = mapped_column(server_default=text("203"))
     # Калибровка (по результатам печати на XP-360B)
     offset_x_mm: Mapped[Decimal] = mapped_column(

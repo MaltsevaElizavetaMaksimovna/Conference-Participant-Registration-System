@@ -1,6 +1,7 @@
 """Удаление сущностей из админки: терминалы, принтеры, конференции, сотрудники."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import httpx
 from sqlalchemy import select
@@ -9,9 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.enums import PrintJobKind
 from app.models.conference import Conference, ExtraFieldDef, LabelTemplate
 from app.models.device import Printer, Terminal
+from app.models.imports import ImportBatch
 from app.models.pairing import TerminalPairing
-from app.models.participant import EventLog, Participant
+from app.models.participant import BadgeToken, ChangeLog, EventLog, Participant
 from app.models.printing import PrintJob
+from app.models.signup import ParticipantSignup
 from app.models.staff import RolePermission, StaffSession, StaffUser
 from tests.conftest import Devices, LoginAs, create_role, create_user
 from tests.registration_helpers import make_conference, make_participant
@@ -80,15 +83,14 @@ async def test_delete_disabled_terminal_clears_history_references(
     assert pairing.terminal_id is None
 
 
-async def test_enabled_terminal_cannot_be_deleted(
+async def test_enabled_terminal_is_disabled_and_deleted(
     admin_client: httpx.AsyncClient, db: AsyncSession, devices: Devices
 ) -> None:
     terminal, _ = await devices.terminal("Включённый терминал", enabled=True)
     terminal_id = terminal.id
     r = await admin_client.delete(f"/api/admin/terminals/{terminal_id}", headers=CSRF)
-    assert r.status_code == 409, r.text
-    assert r.json()["code"] == "terminal_enabled"
-    assert await db.get(Terminal, terminal_id) is not None
+    assert r.status_code == 204, r.text
+    assert await db.get(Terminal, terminal_id) is None
 
 
 async def test_delete_unknown_terminal_is_404(admin_client: httpx.AsyncClient) -> None:
@@ -136,7 +138,7 @@ async def test_delete_printer_detaches_terminals_and_staff(
     assert pairing.printer_id is None
 
 
-async def test_printer_with_print_jobs_cannot_be_deleted(
+async def test_printer_with_print_jobs_is_deleted_and_jobs_keep_history(
     admin_client: httpx.AsyncClient, db: AsyncSession, devices: Devices
 ) -> None:
     conf = await make_conference(db, active=False)
@@ -151,11 +153,14 @@ async def test_printer_with_print_jobs_cannot_be_deleted(
     )
     db.add(job)
     await db.commit()
+    job_id = job.id
 
     r = await admin_client.delete(f"/api/admin/printers/{printer_id}", headers=CSRF)
-    assert r.status_code == 409, r.text
-    assert r.json()["code"] == "printer_in_use"
-    assert await db.get(Printer, printer_id) is not None
+    assert r.status_code == 204, r.text
+    assert await db.get(Printer, printer_id) is None
+    db.expire_all()
+    saved = await db.get(PrintJob, job_id)
+    assert saved is not None and saved.printer_id is None
 
 
 async def test_delete_unknown_printer_is_404(admin_client: httpx.AsyncClient) -> None:
@@ -203,35 +208,100 @@ async def test_delete_empty_conference_cleans_configuration(
     assert terminal.conference_id is None
 
 
-async def test_active_conference_cannot_be_deleted(
+async def test_active_conference_with_participants_is_deleted(
     admin_client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
     conf = await make_conference(db, active=True)
+    await make_participant(db, conf, "ACTIVE-1")
     conf_id = conf.id
     r = await admin_client.delete(f"/api/admin/conferences/{conf_id}", headers=CSRF)
-    assert r.status_code == 409, r.text
-    assert r.json()["code"] == "conference_active"
-    assert await db.get(Conference, conf_id) is not None
+    assert r.status_code == 204, r.text
+    assert await db.get(Conference, conf_id) is None
 
 
-async def test_conference_with_participants_cannot_be_deleted(
+async def test_conference_with_participants_is_deleted(
     admin_client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
     conf = await make_conference(db, active=False)
     conf_id = conf.id
     await make_participant(db, conf, "C-1")
     r = await admin_client.delete(f"/api/admin/conferences/{conf_id}", headers=CSRF)
-    assert r.status_code == 409, r.text
-    body = r.json()
-    assert body["code"] == "conference_in_use"
-    assert body["details"]["participants_count"] == 1
-    assert await db.get(Conference, conf_id) is not None
+    assert r.status_code == 204, r.text
+    assert await db.get(Conference, conf_id) is None
+    assert (
+        await db.scalar(select(Participant.id).where(Participant.conference_id == conf_id)) is None
+    )
 
 
 async def test_delete_unknown_conference_is_404(admin_client: httpx.AsyncClient) -> None:
     r = await admin_client.delete("/api/admin/conferences/999999", headers=CSRF)
     assert r.status_code == 404
     assert r.json()["code"] == "conference_not_found"
+
+
+async def test_delete_conference_cascades_participants_and_history(
+    admin_client: httpx.AsyncClient, db: AsyncSession, devices: Devices
+) -> None:
+    conf = await make_conference(db, active=True)
+    conf_id = conf.id
+    participant = await make_participant(db, conf, "CASCADE-1")
+    printer, _ = await devices.printer("Принтер истории")
+    template = LabelTemplate(
+        conference_id=conf_id, name="Лицевая", kind="front", width_mm=60, height_mm=40
+    )
+    db.add(template)
+    await db.flush()
+    conf.front_template_id = template.id
+    batch = ImportBatch(conference_id=conf_id, source="file", status="done")
+    extra = ExtraFieldDef(conference_id=conf_id, key="section", label="Секция")
+    db.add_all([batch, extra])
+    await db.flush()
+    event = EventLog(conference_id=conf_id, participant_id=participant.id, type="registered")
+    badge = BadgeToken(participant_id=participant.id, token="cascade-badge")
+    db.add_all([event, badge])
+    await db.flush()
+    change = ChangeLog(
+        participant_id=participant.id,
+        field="last_name",
+        source="import",
+        import_batch_id=batch.id,
+    )
+    signup = ParticipantSignup(
+        participant_id=participant.id,
+        conference_id=conf_id,
+        email="cascade@example.test",
+        request_id=uuid4(),
+        request_digest="digest",
+        token="cascade-invite",
+        consent_text="Согласие",
+    )
+    job = PrintJob(
+        conference_id=conf_id,
+        participant_id=participant.id,
+        printer_id=printer.id,
+        kind=PrintJobKind.FIRST,
+        sides=1,
+    )
+    db.add_all([change, signup, job])
+    await db.commit()
+    rows = [
+        (Conference, conf_id),
+        (Participant, participant.id),
+        (LabelTemplate, template.id),
+        (ExtraFieldDef, extra.id),
+        (ImportBatch, batch.id),
+        (EventLog, event.id),
+        (BadgeToken, badge.id),
+        (ChangeLog, change.id),
+        (ParticipantSignup, participant.id),
+        (PrintJob, job.id),
+    ]
+
+    r = await admin_client.delete(f"/api/admin/conferences/{conf_id}", headers=CSRF)
+    assert r.status_code == 204, r.text
+    db.expire_all()
+    for model, row_id in rows:
+        assert await db.get(model, row_id) is None, model.__name__
 
 
 # --------------------------------------------------------------------- сотрудники

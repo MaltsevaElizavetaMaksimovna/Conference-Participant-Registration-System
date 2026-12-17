@@ -42,6 +42,9 @@ class SignupMailWorker:
                     continue
             except SQLAlchemyError:
                 log.warning("Не удалось обновить очередь приглашений")
+            except Exception:
+                # Ошибка одного письма не должна навсегда останавливать очередь.
+                log.exception("Не удалось обработать очередь приглашений")
             with suppress(TimeoutError):
                 await asyncio.wait_for(self.stopping.wait(), timeout=3)
 
@@ -71,10 +74,11 @@ class SignupMailWorker:
             except (OSError, smtplib.SMTPException, ValueError) as error:
                 signup.mail_attempts += 1
                 log.warning(
-                    "Отправка приглашения не удалась (участник %s, попытка %s, %s)",
+                    "Отправка приглашения не удалась (участник %s, попытка %s, %s: %s)",
                     signup.participant_id,
                     signup.mail_attempts,
                     type(error).__name__,
+                    error,
                 )
                 if signup.mail_attempts > len(_RETRY_DELAYS):
                     signup.mail_status = "failed"

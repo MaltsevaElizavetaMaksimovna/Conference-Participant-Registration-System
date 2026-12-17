@@ -36,7 +36,6 @@ interface SettingsState {
 
     lastIssuedToken: string | null;
     conferenceCode: { conferenceId: number; code: string } | null;
-    printerCode: { printerId: number; code: string; expiresAt: string } | null;
 }
 
 const initialState: SettingsState = {
@@ -60,7 +59,6 @@ const initialState: SettingsState = {
 
     lastIssuedToken: null,
     conferenceCode: null,
-    printerCode: null,
 };
 
 export const fetchTerminals = createAsyncThunk(
@@ -381,21 +379,6 @@ export const issueConferenceCode = createAsyncThunk<
         }
     });
 
-export const issuePrinterCode = createAsyncThunk<
-    { printerId: number; code: string; expiresAt: string },
-    number,
-    { rejectValue: Errors }
->(
-    'settings/issuePrinterCode',
-    async (printerId, { rejectWithValue }) => {
-        try {
-            const res = await AdminService.issuePrinterPairingCode(printerId);
-            return { printerId, code: res.data.code, expiresAt: res.data.expires_at };
-        } catch (e) {
-            return rejectWithValue(parseError(e));
-        }
-    });
-
 export const fetchSignupSettings = createAsyncThunk<
     SignupSettings,
     number,
@@ -441,9 +424,6 @@ export const settingsSlice = createSlice({
         },
         clearConferenceCode(state) {
             state.conferenceCode = null;
-        },
-        clearPrinterCode(state) {
-            state.printerCode = null;
         },
         clearPairings(state) {
             state.pairings = [];
@@ -533,17 +513,12 @@ export const settingsSlice = createSlice({
             };
         });
 
-        builder.addCase(issuePrinterCode.fulfilled, (state, action) => {
-            state.actionStatus = 'success';
-            state.printerCode = action.payload;
-        });
-
         builder.addMatcher(
             isAnyOf(
                 createTerminal.pending, createPrinter.pending, createUser.pending,
                 createRole.pending, updateRole.pending, deleteRole.pending,
                 approvePairing.pending, rejectPairing.pending,
-                issueConferenceCode.pending, issuePrinterCode.pending,
+                issueConferenceCode.pending,
                 blockUser.pending, unblockUser.pending, issueTerminalToken.pending,
                 issuePrinterToken.pending
             ),
@@ -558,7 +533,7 @@ export const settingsSlice = createSlice({
                 createTerminal.rejected, createPrinter.rejected, createUser.rejected,
                 createRole.rejected, updateRole.rejected, deleteRole.rejected,
                 approvePairing.rejected, rejectPairing.rejected,
-                issueConferenceCode.rejected, issuePrinterCode.rejected,
+                issueConferenceCode.rejected,
                 blockUser.rejected, unblockUser.rejected, issueTerminalToken.rejected,
                 issuePrinterToken.rejected
             ),
@@ -583,6 +558,6 @@ export const settingsSlice = createSlice({
 });
 
 export const {
-    clearLastToken, clearActionStatus, clearConferenceCode, clearPrinterCode, clearPairings,
+    clearLastToken, clearActionStatus, clearConferenceCode, clearPairings,
 } = settingsSlice.actions;
 export const settingsReducer = settingsSlice.reducer;

@@ -250,11 +250,14 @@ async def test_role_permission_check_and_cascade(db: AsyncSession) -> None:
     assert await db.scalar(select(RolePermission.role_id)) is None
 
 
-async def test_role_with_users_cannot_be_deleted(db: AsyncSession) -> None:
+async def test_role_delete_keeps_users_without_role(db: AsyncSession) -> None:
     user = await make_role_and_user(db)
-    with pytest.raises(IntegrityError):
-        async with db.begin_nested():
-            await db.execute(delete(Role).where(Role.id == user.role_id))
+    user_id, role_id = user.id, user.role_id
+    await db.execute(delete(Role).where(Role.id == role_id))
+    await db.flush()
+    db.expire_all()
+    saved = await db.get(StaffUser, user_id)
+    assert saved is not None and saved.role_id is None
 
 
 async def test_label_template_defaults_and_cyclic_fk(db: AsyncSession) -> None:

@@ -93,6 +93,11 @@ function SignupContent({ conferenceId }: { conferenceId: string }) {
             middle_name: value('middle_name') || null,
             organization: value('organization') || null,
             position: value('position') || null,
+            last_name_en: value('last_name_en') || null,
+            first_name_en: value('first_name_en') || null,
+            middle_name_en: value('middle_name_en') || null,
+            organization_en: value('organization_en') || null,
+            position_en: value('position_en') || null,
             email: value('email').toLowerCase(),
             consent: true,
             consent_revision: conference.consent_revision,
@@ -174,6 +179,14 @@ function SignupContent({ conferenceId }: { conferenceId: string }) {
                     <label>Организация <small>(необязательно)</small><input name="organization" autoComplete="organization" maxLength={200} /></label>
                     <label>Должность <small>(необязательно)</small><input name="position" autoComplete="organization-title" maxLength={200} /></label>
                     <label>Электронная почта<input name="email" type="email" autoComplete="email" required maxLength={254} /></label>
+                    <details className="participant-signup__extra">
+                        <summary>Данные на английском (необязательно)</summary>
+                        <label>Фамилия (EN)<input name="last_name_en" autoComplete="family-name" maxLength={100} /></label>
+                        <label>Имя (EN)<input name="first_name_en" autoComplete="given-name" maxLength={100} /></label>
+                        <label>Отчество (EN)<input name="middle_name_en" maxLength={100} /></label>
+                        <label>Организация (EN)<input name="organization_en" autoComplete="organization" maxLength={200} /></label>
+                        <label>Должность (EN)<input name="position_en" autoComplete="organization-title" maxLength={200} /></label>
+                    </details>
                     
                     <label className="participant-signup__consent">
                         <input 

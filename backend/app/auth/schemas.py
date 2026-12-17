@@ -16,7 +16,7 @@ class MeOut(BaseModel):
     id: int = Field(examples=[5])
     full_name: str = Field(examples=["Смирнова Елена Викторовна"])
     login: str = Field(examples=["reg1"])
-    role: RoleRef
+    role: RoleRef | None = None
     permissions: list[PermissionCode] = Field(
         description="Разрешения роли; по ним фронт показывает или прячет разделы панели",
         examples=[["participants.view", "registration.desk"]],

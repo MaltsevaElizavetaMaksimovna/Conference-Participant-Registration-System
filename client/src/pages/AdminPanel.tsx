@@ -14,6 +14,7 @@ import { ParticipantCardModal } from "~/modules/AdminModule/components/modals/Pa
 import { AddParticipantModal } from "~/modules/AdminModule/components/modals/AddParticipantModal";
 import { PanelPrinterSelect } from "~/modules/AdminModule/components/PanelPrinterSelect";
 import { useAdminSSE } from '~/hooks/useAdminSSE';
+import { participantFlagLabel } from '~/utils/participantLabels';
 
 export const AdminPanel = () => {
     const dispatch = useAppDispatch();
@@ -179,7 +180,7 @@ export const AdminPanel = () => {
                                     <td>
                                         {p.flags.map(flag => (
                                             <span key={flag} className="badge badge_warn" style={{ marginRight: '4px', fontSize: '11px' }}>
-                                                {flag}
+                                                {participantFlagLabel(flag)}
                                             </span>
                                         ))}
                                     </td>

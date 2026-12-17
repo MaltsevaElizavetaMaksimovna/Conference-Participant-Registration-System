@@ -288,18 +288,32 @@ async def test_adding_permission_also_waits_for_next_login(
     assert (await c.get("/api/admin/import-template.xlsx")).status_code == 200
 
 
-async def test_assigned_role_cannot_be_deleted(login_as: LoginAs, db: AsyncSession) -> None:
+async def test_assigned_role_delete_unassigns_users_and_revokes_sessions(
+    login_as: LoginAs, db: AsyncSession
+) -> None:
     admin = await login_as("users.manage")
     role = await create_role(db, "Регистратор", *REGISTRAR)
-    await login_as(role=role)
-    await login_as(role=role)
+    first = await login_as(role=role)
+    second = await login_as(role=role)
 
     r = await admin.delete(f"/api/admin/roles/{role.id}")
-    assert r.status_code == 409
-    assert r.json()["code"] == "role_in_use"
-    assert r.json()["message"] == "Роль назначена сотрудникам — сначала смените им роль"
-    assert r.json()["details"] == {"users_count": 2}
-    assert await _db_permissions(db, role.id) == set(REGISTRAR)  # роль на месте
+    assert r.status_code == 204, r.text
+    assert await db.scalar(select(Role.id).where(Role.id == role.id)) is None
+    assert await _db_permissions(db, role.id) == set()  # права удалены каскадом
+    db.expire_all()
+    for user_id in (first.user_id, second.user_id):
+        user = await db.get(StaffUser, user_id)
+        assert user is not None and user.role_id is None
+    for client in (first, second):
+        assert (await client.get("/api/auth/me")).status_code == 401
+        relogin = await client.post(
+            "/api/auth/login", json={"login": client.login, "password": client.password}
+        )
+        assert relogin.status_code == 403
+        assert relogin.json()["code"] == "user_blocked"
+    users = (await admin.get("/api/admin/users")).json()["items"]
+    unassigned = {u["id"]: u for u in users if u["id"] in (first.user_id, second.user_id)}
+    assert len(unassigned) == 2 and all(u["role"] is None for u in unassigned.values())
 
 
 async def test_unassigned_role_can_be_deleted(login_as: LoginAs, db: AsyncSession) -> None:
@@ -318,17 +332,20 @@ async def test_unassigned_role_can_be_deleted(login_as: LoginAs, db: AsyncSessio
     assert role["id"] not in ids
 
 
-async def test_role_becomes_deletable_after_users_move_away(
+async def test_role_can_be_deleted_after_users_move_away(
     login_as: LoginAs, db: AsyncSession
 ) -> None:
     admin = await login_as("users.manage")
     old = await create_role(db, "Старая", "participants.view")
     new = await create_role(db, "Новая", "participants.view")
     user = await login_as(role=old)
-    assert (await admin.delete(f"/api/admin/roles/{old.id}")).status_code == 409
+    assert (await admin.delete(f"/api/admin/roles/{old.id}")).status_code == 204
     r = await admin.put(f"/api/admin/users/{user.user_id}", json={"role_id": new.id})
     assert r.status_code == 200
-    assert (await admin.delete(f"/api/admin/roles/{old.id}")).status_code == 204
+    db.expire_all()
+    saved = await db.get(StaffUser, user.user_id)
+    assert saved is not None and saved.role_id == new.id
+    assert (await db.get(Role, old.id)) is None
 
 
 async def test_sole_admin_cannot_lose_users_manage(login_as: LoginAs, db: AsyncSession) -> None:

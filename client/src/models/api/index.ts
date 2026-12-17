@@ -85,8 +85,6 @@ export type PrinterAdminOut = components['schemas']['PrinterAdminOut'];
 export type PrinterIn = components['schemas']['PrinterIn'];
 export type PrinterOut = components['schemas']['PrinterOut'];
 export type PrinterTokenOut = components['schemas']['PrinterTokenOut'];
-export type PrinterPairingCodeOut = components['schemas']['PrinterPairingCodeOut'];
-
 export type ProfileActive = components['schemas']['ProfileActive'];
 export type ProfileRevoked = components['schemas']['ProfileRevoked'];
 

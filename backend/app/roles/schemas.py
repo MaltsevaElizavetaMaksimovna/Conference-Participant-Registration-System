@@ -55,7 +55,9 @@ class UserOut(BaseModel):
     id: int = Field(examples=[5])
     full_name: str = Field(examples=["Смирнова Елена Викторовна"])
     login: str = Field(examples=["reg1"])
-    role: RoleRef
+    role: RoleRef | None = Field(
+        default=None, description="Роль сотрудника; null — роль удалена и ещё не назначена новая"
+    )
     is_blocked: bool = Field(examples=[False])
     created_at: datetime = Field(examples=["2026-11-01T10:00:00+03:00"])
 

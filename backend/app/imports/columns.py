@@ -14,7 +14,6 @@ class FieldSpec:
     title: str  # заголовок в шаблоне (без «*»)
     required: bool
     synonyms: tuple[str, ...]  # прочие допустимые заголовки
-    example: str  # значение в строке-примере шаблона
     reason_missing: str = ""  # «не указана фамилия»
 
 
@@ -59,7 +58,6 @@ FIELDS: tuple[FieldSpec, ...] = (
             "External ID",
             "UID",
         ),
-        "P-1001",
         "не указан идентификатор",
     ),
     FieldSpec(
@@ -67,53 +65,46 @@ FIELDS: tuple[FieldSpec, ...] = (
         "Фамилия",
         True,
         ("Фамилия RU", "Фамилия (RU)"),
-        "Иванов",
         "не указана фамилия",
     ),
-    FieldSpec("first_name", "Имя", True, ("Имя RU", "Имя (RU)"), "Пётр", "не указано имя"),
-    FieldSpec("middle_name", "Отчество", False, ("Отчество RU", "Отчество (RU)"), "Сергеевич"),
-    FieldSpec("position", "Должность", False, ("Должность RU", "Должность (RU)"), "Инженер"),
+    FieldSpec("first_name", "Имя", True, ("Имя RU", "Имя (RU)"), "не указано имя"),
+    FieldSpec("middle_name", "Отчество", False, ("Отчество RU", "Отчество (RU)")),
+    FieldSpec("position", "Должность", False, ("Должность RU", "Должность (RU)")),
     FieldSpec(
         "organization",
         "Организация",
         False,
         ("Компания", "Место работы", "Организация RU", "Организация (RU)"),
-        "ООО Ромашка",
     ),
     FieldSpec(
         "last_name_en",
         "Фамилия (EN)",
         False,
         _en_variants(("Фамилия",), ("Last name", "Lastname", "Surname", "Family name")),
-        "Ivanov",
     ),
     FieldSpec(
         "first_name_en",
         "Имя (EN)",
         False,
         _en_variants(("Имя",), ("First name", "Firstname", "Given name")),
-        "Petr",
     ),
     FieldSpec(
         "middle_name_en",
         "Отчество (EN)",
         False,
         _en_variants(("Отчество",), ("Middle name", "Middlename", "Patronymic")),
-        "Sergeevich",
     ),
     FieldSpec(
         "position_en",
         "Должность (EN)",
         False,
         _en_variants(("Должность",), ("Position", "Job title", "Job")),
-        "Engineer",
     ),
     FieldSpec(
         "organization_en",
         "Организация (EN)",
         False,
         _en_variants(("Организация", "Компания"), ("Organization", "Organisation", "Company")),
-        "Romashka LLC",
     ),
     FieldSpec(
         "photo_url",
@@ -129,7 +120,6 @@ FIELDS: tuple[FieldSpec, ...] = (
             "Photo URL",
             "Photo link",
         ),
-        "https://example.com/photos/ivanov.jpg",
     ),
 )
 

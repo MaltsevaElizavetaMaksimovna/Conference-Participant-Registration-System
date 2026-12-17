@@ -36,14 +36,12 @@ def _extra_headers(labels: Sequence[str]) -> list[str]:
 def build_template(extra_labels: Sequence[str] = ()) -> bytes:
     extras = _extra_headers(extra_labels)
     headers = [template_header(f) for f in FIELDS] + extras
-    example = [f.example for f in FIELDS] + [""] * len(extras)
 
     wb = Workbook()
     ws = wb.active
     assert ws is not None
     ws.title = SHEET_TITLE
     ws.append(headers)
-    ws.append(example)
 
     head_fill = PatternFill("solid", start_color="DDEBF7")
     for col, head_label in enumerate(headers, 1):
@@ -51,12 +49,9 @@ def build_template(extra_labels: Sequence[str] = ()) -> bytes:
         head.font = Font(bold=True)
         head.fill = head_fill
         head.alignment = Alignment(vertical="center", wrap_text=True)
-        example_len = len(example[col - 1])
-        width = max(len(head_label), min(example_len, 40)) + 4
-        ws.column_dimensions[get_column_letter(col)].width = width
+        ws.column_dimensions[get_column_letter(col)].width = len(head_label) + 4
         # весь столбец в текстовом формате: ID вида 00123 или 1E5 Excel не «исправит»
         ws.column_dimensions[get_column_letter(col)].number_format = "@"
-        ws.cell(row=2, column=col).number_format = "@"
     ws.freeze_panes = "A2"
 
     buf = io.BytesIO()

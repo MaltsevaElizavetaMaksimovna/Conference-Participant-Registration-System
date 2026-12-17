@@ -218,6 +218,11 @@ class ParticipantCreateIn(BaseModel):
     middle_name: str | None = Field(default=None, max_length=100)
     position: str | None = Field(default=None, max_length=200)
     organization: str | None = Field(default=None, max_length=200)
+    last_name_en: str | None = Field(default=None, max_length=100)
+    first_name_en: str | None = Field(default=None, max_length=100)
+    middle_name_en: str | None = Field(default=None, max_length=100)
+    position_en: str | None = Field(default=None, max_length=200)
+    organization_en: str | None = Field(default=None, max_length=200)
     with_sticker: bool = Field(
         default=True, description="Печатать ли наклейку сразу (только при `register=true`)"
     )
@@ -232,7 +237,16 @@ class ParticipantCreateIn(BaseModel):
     def _first(cls, v: str) -> str:
         return _not_blank(v, "Укажите имя") or ""
 
-    @field_validator("middle_name", "position", "organization")
+    @field_validator(
+        "middle_name",
+        "position",
+        "organization",
+        "last_name_en",
+        "first_name_en",
+        "middle_name_en",
+        "position_en",
+        "organization_en",
+    )
     @classmethod
     def _optional(cls, v: str | None) -> str | None:
         v = (v or "").strip()

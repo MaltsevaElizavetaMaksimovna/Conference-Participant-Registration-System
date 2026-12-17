@@ -37,7 +37,6 @@ PUBLIC_OPERATIONS: set[tuple[str, str]] = {
     # pairing устройств по одноразовому коду — без сессии сотрудника
     ("POST", "/api/pairing/terminal"),
     ("POST", "/api/pairing/terminal/status"),
-    ("POST", "/api/pairing/agent"),
 }
 
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}

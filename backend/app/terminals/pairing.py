@@ -1,9 +1,9 @@
-"""Подключение терминалов и агентов печати по короткому коду (pairing).
+"""Подключение терминалов по короткому коду конференции (pairing).
 
 Терминал присылает код конференции, имя и свой секрет. Заявка ждёт подтверждения
 администратора; после подтверждения терминал забирает токен, выведенный из хеша секрета и
-`RS_SECRET_KEY` (в БД — только хеш токена). Код агента печати выдаётся на принтер и
-обменивается на токен один раз.
+`RS_SECRET_KEY` (в БД — только хеш токена). Агент печати получает токен принтера в
+админке и не использует отдельный код подключения.
 """
 
 import base64
@@ -18,20 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.conferences.service import find_by_pairing_code
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.core.pairing import (
-    format_pairing_code,
-    generate_pairing_code,
-    hash_pairing_code,
-    normalize_pairing_code,
-)
 from app.models.base import utcnow
 from app.models.conference import Conference
 from app.models.device import Printer, Terminal
 from app.models.pairing import TerminalPairing
-from app.terminals.tokens import AGENT_PREFIX, TERMINAL_PREFIX, generate_token, hash_token
+from app.terminals.tokens import TERMINAL_PREFIX, hash_token
 
 PAIRING_TTL_S = 15 * 60
-PRINTER_CODE_TTL_S = 30 * 60
 
 
 def _hash_secret(secret: str) -> str:
@@ -292,53 +285,13 @@ async def reject(session: AsyncSession, pairing_id: int) -> None:
     await session.commit()
 
 
-# ----------------------------------------------------------------------- агент
-
-
-async def issue_printer_code(
-    session: AsyncSession, printer_id: int, secret_key: str | None = None
-) -> tuple[str, datetime]:
-    """Одноразовый код для агента печати; в БД — только хеш."""
-    printer = await session.get(Printer, printer_id, with_for_update=True)
-    if printer is None:
-        raise AppError("printer_not_found", "Принтер не найден", 404)
-    code = generate_pairing_code()
-    expires_at = datetime.now(UTC) + timedelta(seconds=PRINTER_CODE_TTL_S)
-    printer.pairing_code_hash = hash_pairing_code(code, secret_key)
-    printer.pairing_code_expires_at = expires_at
-    await session.commit()
-    return format_pairing_code(code), expires_at
-
-
-async def pair_agent(session: AsyncSession, code: str, secret_key: str | None = None) -> str:
-    """Обменять код на токен агента. Код одноразовый."""
-    normalized = normalize_pairing_code(code)
-    hashes = {hash_pairing_code(normalized, secret_key), hash_pairing_code(normalized)}
-    printer = await session.scalar(
-        select(Printer).where(Printer.pairing_code_hash.in_(hashes)).with_for_update()
-    )
-    if printer is None or printer.pairing_code_expires_at is None:
-        raise _invalid_code()
-    if printer.pairing_code_expires_at <= datetime.now(UTC):
-        raise _expired()
-    token = generate_token(AGENT_PREFIX)
-    printer.agent_token_hash = hash_token(token)
-    printer.pairing_code_hash = None
-    printer.pairing_code_expires_at = None
-    await session.commit()
-    return token
-
-
 # ------------------------------------------------------------------ мелочи
 
 __all__ = [
     "PAIRING_TTL_S",
-    "PRINTER_CODE_TTL_S",
     "approve",
     "claim",
-    "issue_printer_code",
     "list_pairings",
-    "pair_agent",
     "reject",
     "status",
 ]

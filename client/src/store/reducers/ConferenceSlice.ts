@@ -252,10 +252,20 @@ export const conferenceSlice = createSlice({
     extraReducers: builder => {
         builder.addCase(deleteConference.fulfilled, (state, action) => {
             state.list = state.list.filter(c => c.id !== action.payload);
-            state.listTotal -= 1;
+            state.listTotal = Math.max(0, state.listTotal - 1);
+            state.staffList = state.staffList.filter(c => c.id !== action.payload);
             if (state.active?.id === action.payload) {
                 state.active = null;
                 state.activeStatus = 'idle';
+            }
+            if (state.selected?.id === action.payload) {
+                state.selected = null;
+                state.selectedStatus = 'idle';
+            }
+            if (state.currentId === action.payload) {
+                const next = state.staffList.find(c => c.is_active) ?? state.staffList[0];
+                state.currentId = next?.id ?? null;
+                storeConferenceId(state.currentId);
             }
         });
 

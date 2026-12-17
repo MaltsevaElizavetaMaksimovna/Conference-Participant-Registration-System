@@ -33,7 +33,7 @@ class CurrentStaff:
     user_id: int
     login: str
     full_name: str
-    role_id: int
+    role_id: int | None
     permissions: frozenset[Permission]
     session_id: str
 
@@ -79,7 +79,12 @@ async def get_current_staff(
     if row is None:
         raise unauthenticated()
     sess, user = row
-    if sess.revoked_at is not None or sess.expires_at <= now or user.is_blocked:
+    if (
+        sess.revoked_at is not None
+        or sess.expires_at <= now
+        or user.is_blocked
+        or user.role_id is None
+    ):
         raise unauthenticated()
 
     check_csrf(request)

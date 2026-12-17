@@ -1,6 +1,7 @@
 import smtplib
 import ssl
 from email.message import EmailMessage
+from email.utils import formatdate, parseaddr
 from hashlib import sha256
 from html import escape
 
@@ -62,7 +63,14 @@ def build_message(sender: str, recipient: str, conference: Conference, token: st
     message["From"] = sender
     message["To"] = recipient
     message["Subject"] = f"QR-приглашение: {title}"
-    message["Message-ID"] = f"<{sha256(token.encode()).hexdigest()}@regsys>"
+    message["Date"] = formatdate(localtime=False)
+    # Message-ID с доменом отправителя: идентификаторы вида @regsys почтовые фильтры
+    # считают подозрительными, и письмо может не дойти до получателя.
+    domain = parseaddr(sender)[1].rpartition("@")[2].strip().lower()
+    if "." not in domain:
+        domain = f"{domain or 'regsys'}.local"
+    message["Message-ID"] = f"<{sha256(token.encode()).hexdigest()}@{domain}>"
+    message["Auto-Submitted"] = "auto-generated"
     message.set_content("\n".join([INTRO, "", *details, "", INSTRUCTION, SAVE_HINT]))
     message.add_alternative(_html_body(title, dates, conference.venue), subtype="html")
     message.add_attachment(
@@ -88,4 +96,5 @@ def send_message(settings: Settings, message: EmailMessage) -> None:
             connection.login(
                 settings.signup_smtp_user, settings.signup_smtp_password.get_secret_value()
             )
-        connection.send_message(message)
+        envelope_from = parseaddr(message["From"])[1] or None
+        connection.send_message(message, from_addr=envelope_from)

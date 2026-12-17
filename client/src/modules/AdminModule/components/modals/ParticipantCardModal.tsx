@@ -9,6 +9,7 @@ import {
     registerParticipantFromDesk,
 } from '~/store/reducers/AdminSlice';
 import type { ChangeEvent } from 'react';
+import { participantFlagLabel } from '~/utils/participantLabels';
 
 export const ParticipantCardModal = () => {
     const dispatch = useAppDispatch();
@@ -30,6 +31,11 @@ export const ParticipantCardModal = () => {
         middle_name: '',
         position: '',
         organization: '',
+        last_name_en: '',
+        first_name_en: '',
+        middle_name_en: '',
+        position_en: '',
+        organization_en: '',
     });
 
     useEffect(() => {
@@ -46,6 +52,11 @@ export const ParticipantCardModal = () => {
                 middle_name: participant.middle_name || '',
                 position: participant.position || '',
                 organization: participant.organization || '',
+                last_name_en: participant.last_name_en || '',
+                first_name_en: participant.first_name_en || '',
+                middle_name_en: participant.middle_name_en || '',
+                position_en: participant.position_en || '',
+                organization_en: participant.organization_en || '',
             });
         }
     }, [participant, isEditing]);
@@ -137,6 +148,11 @@ export const ParticipantCardModal = () => {
                                     <input name="middle_name" className="modal_input" value={formData.middle_name} onChange={handleChange} placeholder="Отчество" />
                                     <input name="position" className="modal_input" value={formData.position} onChange={handleChange} placeholder="Должность" />
                                     <input name="organization" className="modal_input" value={formData.organization} onChange={handleChange} placeholder="Организация" />
+                                    <input name="last_name_en" className="modal_input" value={formData.last_name_en} onChange={handleChange} placeholder="Фамилия (EN)" />
+                                    <input name="first_name_en" className="modal_input" value={formData.first_name_en} onChange={handleChange} placeholder="Имя (EN)" />
+                                    <input name="middle_name_en" className="modal_input" value={formData.middle_name_en} onChange={handleChange} placeholder="Отчество (EN)" />
+                                    <input name="position_en" className="modal_input" value={formData.position_en} onChange={handleChange} placeholder="Должность (EN)" />
+                                    <input name="organization_en" className="modal_input" value={formData.organization_en} onChange={handleChange} placeholder="Организация (EN)" />
                                 </div>
                             ) : (
                                 <>
@@ -145,6 +161,13 @@ export const ParticipantCardModal = () => {
                                     </h3>
                                     <p className="participant_card_sub">{participant.position || 'Должность не указана'}</p>
                                     <p className="participant_card_sub">{participant.organization || 'Организация не указана'}</p>
+                                    {(participant.last_name_en || participant.first_name_en || participant.middle_name_en) && (
+                                        <p className="participant_card_sub">
+                                            {[participant.last_name_en, participant.first_name_en, participant.middle_name_en].filter(Boolean).join(' ')}
+                                        </p>
+                                    )}
+                                    {participant.position_en && <p className="participant_card_sub">{participant.position_en}</p>}
+                                    {participant.organization_en && <p className="participant_card_sub">{participant.organization_en}</p>}
                                     <span className={`badge ${
                                         status === 'registered' ? 'badge_success' :
                                             status === 'registered_no_sticker' ? 'badge_warn' : 'badge_muted'
@@ -183,11 +206,7 @@ export const ParticipantCardModal = () => {
                             <div className="participant_flags_list">
                                 {flags.map(f => (
                                     <span key={f.code} className="badge badge_warn">
-                                        {f.code === 'data_changed' ? 'Данные изменены' :
-                                            f.code === 'manual_added' ? 'Добавлен вручную' :
-                                                f.code === 'foreign_code' ? 'Чужой код' :
-                                                    f.code === 'sticker_not_printed' ? 'Наклейка не напечатана' :
-                                                        f.code === 'error_reported' ? 'Сообщил об ошибке' : f.code}
+                                        {participantFlagLabel(f.code)}
                                     </span>
                                 ))}
                             </div>

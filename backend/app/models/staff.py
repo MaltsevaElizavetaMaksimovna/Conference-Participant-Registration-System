@@ -36,7 +36,8 @@ class StaffUser(Base):
     full_name: Mapped[str]
     login: Mapped[str]
     password_hash: Mapped[str]
-    role_id: Mapped[int] = fk("role.id")
+    # NULL — роль удалена; сотрудник остаётся в списке, но не может войти до назначения роли.
+    role_id: Mapped[int | None] = fk("role.id", nullable=True, ondelete="SET NULL")
     is_blocked: Mapped[bool] = mapped_column(server_default=FALSE)
     # Принтер, выбранный в панели (RG-05)
     panel_printer_id: Mapped[int | None] = fk("printer.id", nullable=True)

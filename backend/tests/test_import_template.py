@@ -17,7 +17,7 @@ from tests.import_files import make_conference, upload_report
 URL = "/api/admin/import-template.xlsx"
 
 
-async def test_template_has_marked_headers_and_example_row(login_as: LoginAs) -> None:
+async def test_template_has_marked_headers_without_example_row(login_as: LoginAs) -> None:
     c = await login_as("imports.run")
     r = await c.get(URL)
     assert r.status_code == 200
@@ -27,8 +27,8 @@ async def test_template_has_marked_headers_and_example_row(login_as: LoginAs) ->
 
     ws = load_workbook(io.BytesIO(r.content)).active
     assert ws is not None
-    header, example = [[c.value for c in row] for row in ws.iter_rows(min_row=1, max_row=2)]
-    assert ws.max_row == 2  # пустой, кроме заголовков и примера
+    header = [c.value for c in ws[1]]
+    assert ws.max_row == 1  # только заголовки, без строки-примера
     assert header[:6] == [
         "Идентификатор*",
         "Фамилия*",
@@ -46,8 +46,6 @@ async def test_template_has_marked_headers_and_example_row(login_as: LoginAs) ->
         "Фото (ссылка)",
     ]
     assert [h.endswith("*") for h in header] == [True] * 3 + [False] * (len(header) - 3)
-    assert all(example), "в строке-примере заполнены все столбцы"
-    assert example[:3] == ["P-1001", "Иванов", "Пётр"]
 
 
 async def test_template_headers_are_what_the_parser_expects(login_as: LoginAs) -> None:
@@ -58,15 +56,14 @@ async def test_template_headers_are_what_the_parser_expects(login_as: LoginAs) -
     assert keys == [f.key for f in FIELDS]
 
 
-async def test_downloaded_template_loads_back(login_as: LoginAs, db: AsyncSession) -> None:
+async def test_downloaded_template_without_rows_loads_back_empty(
+    login_as: LoginAs, db: AsyncSession
+) -> None:
     c, conf = await login_as("imports.run"), await make_conference(db)
     data = (await c.get(URL)).content
     report = await upload_report(c, conf, "import-template.xlsx", data)
-    assert report["summary"] == "Загружено: 1, пропущено: 0"
-    p = await db.scalar(select(Participant).where(Participant.conference_id == conf))
-    assert p is not None
-    assert (p.external_id, p.last_name, p.last_name_en) == ("P-1001", "Иванов", "Ivanov")
-    assert p.source_data["photo_url"] == "https://example.com/photos/ivanov.jpg"
+    assert report["summary"] == "Загружено: 0, пропущено: 0"
+    assert await db.scalar(select(Participant).where(Participant.conference_id == conf)) is None
 
 
 async def test_template_permissions(login_as: LoginAs, anon: httpx.AsyncClient) -> None:
@@ -100,14 +97,12 @@ async def test_conference_template_appends_its_extra_fields(
     assert "spreadsheetml" in r.headers["content-type"]
     ws = load_workbook(io.BytesIO(r.content)).active
     assert ws is not None
-    header, example = [[cell.value for cell in row] for row in ws.iter_rows(min_row=1, max_row=2)]
+    header = [cell.value for cell in ws[1]]
 
     # стандартные столбцы не изменились, доп. поля — в конце
     assert header[: len(FIELDS)] == [template_header(f) for f in FIELDS]
     assert header[len(FIELDS) :] == ["Секция", "Размер футболки"]
-    assert ws.max_row == 2
-    assert example[:3] == ["P-1001", "Иванов", "Пётр"]
-    assert example[len(FIELDS) :] == [None, None] or example[len(FIELDS) :] == ["", ""]
+    assert ws.max_row == 1
 
 
 async def test_conference_template_without_extra_fields_matches_the_common_one(

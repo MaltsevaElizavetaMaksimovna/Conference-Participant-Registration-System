@@ -146,21 +146,18 @@ async def update_terminal(session: AsyncSession, terminal_id: int, body: Termina
 
 
 async def delete_terminal(session: AsyncSession, terminal_id: int) -> None:
-    """Удалить отключённый терминал, сохранив историю (ссылки на него обнуляются).
+    """Удалить терминал в любом состоянии, сохранив историю без ссылки на него.
 
-    Включённый терминал удалять нельзя: его сначала отключают, чтобы он перестал
-    принимать сканы и не остался с действующим токеном.
+    Включённый терминал отключается самим удалением: строка и её токен исчезают,
+    поэтому терминал сразу перестаёт принимать сканы. Ссылки в регистрациях,
+    заданиях печати, журнале и заявках обнуляются.
     """
     terminal = await session.get(Terminal, terminal_id, with_for_update=True)
     if terminal is None:
         raise _terminal_not_found()
-    if terminal.is_enabled:
-        await session.rollback()
-        raise AppError(
-            "terminal_enabled",
-            "Нельзя удалить включённый терминал. Сначала отключите его",
-            409,
-        )
+    # Сначала отключаем: даже при дальнейшей ошибке удаления терминал уже не активен.
+    terminal.is_enabled = False
+    await session.flush()
     await session.execute(
         update(Participant)
         .where(Participant.reg_terminal_id == terminal_id)

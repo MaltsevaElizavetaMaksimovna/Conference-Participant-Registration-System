@@ -22,6 +22,11 @@ export interface SignupPayload {
     middle_name: string | null;
     organization: string | null;
     position: string | null;
+    last_name_en: string | null;
+    first_name_en: string | null;
+    middle_name_en: string | null;
+    organization_en: string | null;
+    position_en: string | null;
     email: string;
     consent: boolean;
     consent_revision: string;

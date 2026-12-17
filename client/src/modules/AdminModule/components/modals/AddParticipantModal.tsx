@@ -18,6 +18,11 @@ export const AddParticipantModal = ({ onClose }: Props) => {
         middle_name: '',
         position: '',
         organization: '',
+        last_name_en: '',
+        first_name_en: '',
+        middle_name_en: '',
+        position_en: '',
+        organization_en: '',
         with_sticker: true, // <--- Только этот флаг
     });
 
@@ -181,6 +186,41 @@ const saveParticipant = async () => {
                         placeholder="Организация" 
                         value={formData.organization} 
                         onChange={handleChange} 
+                    />
+                    <input
+                        name="last_name_en"
+                        className="modal_input"
+                        placeholder="Фамилия (EN)"
+                        value={formData.last_name_en}
+                        onChange={handleChange}
+                    />
+                    <input
+                        name="first_name_en"
+                        className="modal_input"
+                        placeholder="Имя (EN)"
+                        value={formData.first_name_en}
+                        onChange={handleChange}
+                    />
+                    <input
+                        name="middle_name_en"
+                        className="modal_input"
+                        placeholder="Отчество (EN)"
+                        value={formData.middle_name_en}
+                        onChange={handleChange}
+                    />
+                    <input
+                        name="position_en"
+                        className="modal_input"
+                        placeholder="Должность (EN)"
+                        value={formData.position_en}
+                        onChange={handleChange}
+                    />
+                    <input
+                        name="organization_en"
+                        className="modal_input"
+                        placeholder="Организация (EN)"
+                        value={formData.organization_en}
+                        onChange={handleChange}
                     />
 
                     <label className="modal_checkbox">

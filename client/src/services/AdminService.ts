@@ -12,7 +12,7 @@ import type {
     RoleIn,
     RoleOut,
     PermissionOut, PageTerminalOut, PagePrinterAdminOut, PageUserOut, PageRoleOut,
-    PrinterPairingCodeOut, TerminalPairingAdminOut, TerminalPairingApproveIn
+    TerminalPairingAdminOut, TerminalPairingApproveIn
 } from '~/models/api';
 import type { AxiosResponse } from 'axios';
 
@@ -52,10 +52,6 @@ export class AdminService {
 
     static async issuePrinterToken(id: number): Promise<AxiosResponse<PrinterTokenOut>> {
         return adminApi.post<PrinterTokenOut>(`/admin/printers/${id}/token`, undefined, { 'axios-retry': { retries: 0 } });
-    }
-
-    static async issuePrinterPairingCode(id: number): Promise<AxiosResponse<PrinterPairingCodeOut>> {
-        return adminApi.post<PrinterPairingCodeOut>(`/admin/printers/${id}/pairing-code`);
     }
 
     static async listTerminalPairings(

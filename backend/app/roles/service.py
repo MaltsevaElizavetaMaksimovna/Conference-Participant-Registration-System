@@ -129,7 +129,7 @@ async def _users_counts(session: AsyncSession, role_ids: list[int]) -> dict[int,
         .where(StaffUser.role_id.in_(role_ids))
         .group_by(StaffUser.role_id)
     )
-    return {role_id: count for role_id, count in rows}
+    return {role_id: count for role_id, count in rows if role_id is not None}
 
 
 async def _role_out(session: AsyncSession, role: Role) -> RoleOut:
@@ -249,12 +249,19 @@ async def delete_role(session: AsyncSession, role_id: int) -> None:
     if role is None:
         await session.rollback()
         raise _role_not_found()
-    users_count = (await _users_counts(session, [role_id])).get(role_id, 0)
-    if users_count:
-        await session.rollback()
-        raise AppError("role_in_use", ROLE_IN_USE_MESSAGE, 409, {"users_count": users_count})
-    # Роль без сотрудников не даёт никому права, поэтому инвариант администратора не страдает.
-    # Права удаляются каскадом (FK ON DELETE CASCADE).
+
+    user_ids = list(await session.scalars(select(StaffUser.id).where(StaffUser.role_id == role_id)))
+    if user_ids:
+        # Сотрудники остаются, но без роли и с отозванными сессиями: старые права
+        # из снимка сессии не должны пережить удаление роли.
+        await session.execute(
+            update(StaffUser).where(StaffUser.role_id == role_id).values(role_id=None)
+        )
+        for user_id in user_ids:
+            await revoke_user_sessions(session, user_id)
+        await session.flush()
+        await ensure_admin_remains(session)
+    # Права удаляются каскадом (FK ON DELETE CASCADE), сотрудники уже отвязаны.
     await session.execute(delete(Role).where(Role.id == role_id))
     await session.commit()
 
@@ -270,22 +277,22 @@ def _login_taken(login: str) -> AppError:
     return AppError("login_taken", f"Логин «{login}» уже занят", 409)
 
 
-def _user_out(user: StaffUser, role: Role) -> UserOut:
+def _user_out(user: StaffUser, role: Role | None) -> UserOut:
     return UserOut(
         id=user.id,
         full_name=user.full_name,
         login=user.login,
-        role=RoleRef(id=role.id, name=role.name),
+        role=RoleRef(id=role.id, name=role.name) if role is not None else None,
         is_blocked=user.is_blocked,
         created_at=user.created_at,
     )
 
 
-async def _load_user(session: AsyncSession, user_id: int) -> tuple[StaffUser, Role]:
+async def _load_user(session: AsyncSession, user_id: int) -> tuple[StaffUser, Role | None]:
     row = (
         await session.execute(
             select(StaffUser, Role)
-            .join(Role, Role.id == StaffUser.role_id)
+            .outerjoin(Role, Role.id == StaffUser.role_id)
             .where(StaffUser.id == user_id)
             .execution_options(populate_existing=True)
         )
@@ -301,7 +308,7 @@ async def list_users(session: AsyncSession, limit: int, offset: int) -> tuple[li
     total = await session.scalar(select(func.count()).select_from(StaffUser)) or 0
     rows = await session.execute(
         select(StaffUser, Role)
-        .join(Role, Role.id == StaffUser.role_id)
+        .outerjoin(Role, Role.id == StaffUser.role_id)
         .order_by(StaffUser.id)
         .limit(limit)
         .offset(offset)
