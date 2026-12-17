@@ -170,6 +170,9 @@ async def get_card(
     )
     base_url = (settings.public_base_url or "").rstrip("/")
     has_photo = resolve_photo(settings.photo_dir, p.photo_path) is not None
+    # Версия в URL сбрасывает кэш браузера после замены фото: файл хранится под новым
+    # именем, а старый адрес /photo мог остаться в кэше и показывать прежнюю картинку.
+    photo_version = (p.photo_sha256 or p.photo_path or "")[:16]
 
     return ParticipantCard(
         id=p.id,
@@ -190,7 +193,7 @@ async def get_card(
         status=p.status,  # type: ignore[arg-type]
         registration=registration,
         flags=_flags(p, events, history, logins),
-        photo_url=f"/api/participants/{p.id}/photo" if has_photo else None,
+        photo_url=(f"/api/participants/{p.id}/photo?v={photo_version}" if has_photo else None),
         profile_url=f"{base_url}/p/{token}" if base_url and token else None,
         print_count=p.print_count,
         rescan_count=p.rescan_count,

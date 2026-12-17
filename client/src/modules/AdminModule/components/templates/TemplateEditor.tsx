@@ -14,6 +14,7 @@ import { TemplateForm, templateKinds } from './TemplateForm';
 import { TemplateOutput } from './TemplateOutput';
 import { TemplatePhotocraft } from './TemplatePhotocraft';
 import { formatConference } from '~/utils/formatConference';
+import { resizeTemplateDraft } from '~/utils/resizeTemplateDraft';
 import type { TemplateIn, ResizeIn, TemplateOut, TemplateElement } from '~/models/api';
 
 const settings = '/admin/settings';
@@ -24,15 +25,19 @@ const bindingForKind = {
 
 const EXAMPLE_ELEMENTS: TemplateElement[] = [
     {
-        type: 'field', field: 'full_name', x_mm: 4, y_mm: 4, w_mm: 52, h_mm: 12,
-        font_size: 16, min_font_size: 9, max_lines: 2, align: 'center', bold: true,
+        type: 'field', field: 'full_name', x_mm: 3, y_mm: 4, w_mm: 52, h_mm: 22,
+        font_size: 16, min_font_size: 9, max_lines: 3, align: 'center', bold: true,
     },
     {
-        type: 'field', field: 'organization', x_mm: 4, y_mm: 18, w_mm: 34, h_mm: 18,
+        type: 'field', field: 'organization', x_mm: 3, y_mm: 27, w_mm: 52, h_mm: 13,
         font_size: 11, min_font_size: 7, max_lines: 3, align: 'left', bold: false,
     },
     {
-        type: 'qr', field: null, text: null, x_mm: 42, y_mm: 19, w_mm: 14, h_mm: 14,
+        type: 'photo', field: null, text: null, x_mm: 4, y_mm: 42, w_mm: 30, h_mm: 36,
+        font_size: 14, min_font_size: 8, max_lines: 1, align: 'left', bold: false,
+    },
+    {
+        type: 'qr', field: null, text: null, x_mm: 37, y_mm: 42, w_mm: 18, h_mm: 18,
         font_size: 14, min_font_size: 8, max_lines: 1, align: 'left', bold: false,
     },
 ];
@@ -59,8 +64,8 @@ export function TemplateEditor({ conferenceId }: { conferenceId: number }) {
         conference_id: conferenceId,
         name: '',
         kind: 'front',
-        width_mm: 60,
-        height_mm: 40,
+        width_mm: 58,
+        height_mm: 80,
         gap_mm: 2,
         version: 1,
         updated_at: new Date().toISOString(),
@@ -99,13 +104,22 @@ export function TemplateEditor({ conferenceId }: { conferenceId: number }) {
 
     const handleSave = (draft: TemplateIn) => {
         const isNew = selected?.id === 0;
+        // Если в форме поменяли размер наклейки, элементы пересчитываются под него.
+        // Раньше старые координаты выходили за новые границы и сохранение отклонялось.
+        const data = selected
+            && (selected.width_mm !== draft.width_mm || selected.height_mm !== draft.height_mm)
+            ? resizeTemplateDraft(draft, selected.width_mm, selected.height_mm)
+            : draft;
         dispatch(saveTemplate({
             conferenceId,
             template: isNew ? null : selected,
-            data: draft
+            data
         }))
             .unwrap()
-            .then(() => setIsDirty(false))
+            .then(() => {
+                setIsDirty(false);
+                setEditorRevision(value => value + 1);
+            })
             .catch(() => { });
     };
 
@@ -191,8 +205,9 @@ export function TemplateEditor({ conferenceId }: { conferenceId: number }) {
             </div>
             {selected?.id === 0 && (
                 <p className="template_hint">
-                    Пример шаблона — это готовая заготовка с ФИО, организацией и QR-кодом.
-                    Её можно изменить перед сохранением.
+                    Пример шаблона — готовая заготовка 58×80 мм с ФИО в три строки,
+                    организацией, местом под фото и QR-кодом. Её можно изменить перед
+                    сохранением.
                 </p>
             )}
 

@@ -154,13 +154,13 @@ async def templates_update(
 @fields_router.get(
     _BASE + "/{template_id}/photocraft",
     operation_id="templates_photocraft_workbench",
-    summary="Скачать макет для PhotoCraft",
+    summary="Получить макет для PhotoCraft",
     description=(
         "Разрешение: `conferences.manage`. OpenRaster `.ora`: подложка, рамка наклейки, "
         "по слою на каждый элемент (`@el:<номер>`) и палитра свободных полей, QR и фото "
-        "справа от рамки. Откройте файл в PhotoCraft, двигайте/масштабируйте слои, "
-        "сохраните PSD (Ctrl+S) и примените его через `POST .../photocraft`. Слои вне рамки "
-        "и скрытые слои в шаблон не попадут."
+        "справа от рамки. Веб-интерфейс загружает его во встроенный PhotoCraft автоматически; "
+        "файл также можно открыть в PhotoCraft вручную, сохранить PSD и применить через "
+        "`POST .../photocraft`. Слои вне рамки и скрытые слои в шаблон не попадут."
     ),
     response_class=Response,
     responses={
@@ -194,7 +194,8 @@ async def templates_photocraft_workbench(
     summary="Применить макет из PhotoCraft",
     description=(
         "Разрешение: `conferences.manage`. multipart/form-data, поле `file` — PSD, сохранённый "
-        "в PhotoCraft (Ctrl+S), до 10 МБ. Размер холста должен совпадать с выданным `.ora`. "
+        "в PhotoCraft (Ctrl+S), до 10 МБ; встроенный редактор отправляет его сюда автоматически. "
+        "Размер холста должен совпадать с выданным `.ora`. "
         "Видимые слои внутри рамки: `@el:<номер>` обновляют геометрию и кегли существующих "
         "элементов (стиль сохраняется), `@add:field:<ключ>` добавляют поле, `@add:qr` и "
         "`@add:photo` — QR/фото, текстовый слой инструмента T становится постоянным текстом. "

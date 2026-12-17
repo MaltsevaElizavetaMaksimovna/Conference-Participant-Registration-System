@@ -147,6 +147,7 @@ export const ParticipantCardModal = () => {
                         <div className="participant_photo_column">
                             {participant.photo_url ? (
                                 <img
+                                    key={participant.photo_url}
                                     src={participant.photo_url}
                                     alt="Фото"
                                     className="participant_card_photo"
@@ -228,11 +229,13 @@ export const ParticipantCardModal = () => {
 
                     <div className="participant_extra_info">
                         {participant.profile_url && (
-                            <p>
-                                <a href={participant.profile_url} target="_blank" rel="noreferrer">
-                                    Профиль участника
-                                </a>
-                            </p>
+                            <button
+                                type="button"
+                                className="btn btn_secondary participant_profile_btn"
+                                onClick={() => window.open(participant.profile_url!, '_blank', 'noopener,noreferrer')}
+                            >
+                                Профиль участника
+                            </button>
                         )}
                         <p>Печатей: {print_count}. Повторных сканирований: {rescan_count}.</p>
                     </div>

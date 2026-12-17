@@ -59,16 +59,20 @@ async def test_participant_photo_upload_and_replace(
     )
     assert response.status_code == 200, response.text
     card = response.json()
-    assert card["photo_url"] == f"/api/participants/{participant.id}/photo"
+    first_url = card["photo_url"]
 
     await db.refresh(participant)
     assert participant.photo_path is not None
+    # Версия URL — хэш содержимого: после замены фото адрес изменится.
+    assert first_url == (
+        f"/api/participants/{participant.id}/photo?v={participant.photo_sha256[:16]}"
+    )
     stored = tmp_path / participant.photo_path
     assert stored.is_file()
     with Image.open(stored) as img:
         assert img.format == "JPEG"
 
-    first = await admin_client.get(card["photo_url"])
+    first = await admin_client.get(first_url)
     assert first.status_code == 200
     assert first.headers["content-type"] == "image/jpeg"
     assert first.content.startswith(b"\xff\xd8")
@@ -79,6 +83,10 @@ async def test_participant_photo_upload_and_replace(
         files={"file": ("other.jpg", _jpeg_bytes(), "image/jpeg")},
     )
     assert second.status_code == 200, second.text
+    second_card = second.json()
+    # Новый URL с версией: браузер не отдаст старое фото из кэша.
+    assert second_card["photo_url"] != first_url
+    assert second_card["photo_url"].startswith(f"/api/participants/{participant.id}/photo?v=")
     await db.refresh(participant)
     assert participant.photo_path is not None
     assert (tmp_path / participant.photo_path).is_file()

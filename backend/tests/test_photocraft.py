@@ -13,14 +13,14 @@ from psd_tools import PSDImage
 from psd_tools.api.layers import Group, PixelLayer
 
 from app.core.errors import AppError
-from app.templates.photocraft import MAX_IMPORT_BYTES, build_workbench, import_workbench
+from app.templates.photocraft import MAX_IMPORT_BYTES, _layout, build_workbench, import_workbench
 from app.templates.schemas import TemplateFieldOut, TemplateIn
 from tests.conftest import LoginAs, StaffClient
 
 FIXTURE = Path(__file__).parent / "fixtures" / "photocraft-sample.psd"
 
 # Шаблон, для которого снят fixtures/photocraft-sample.psd в PhotoCraft 0.23.1.
-# В PSD: org масштабирован, last_name перенесён из палитры, QR скрыт, добавлен текст.
+# В PSD: last_name перенесён из палитры, QR скрыт, добавлен текст.
 SPEC: dict[str, Any] = {
     "name": "UI тест",
     "kind": "front",
@@ -118,8 +118,8 @@ def test_workbench_is_openraster_with_named_layers_and_palette() -> None:
         assert z.read("mimetype") == b"image/openraster"
         root = ElementTree.fromstring(z.read("stack.xml"))
         layers = {layer.attrib["name"]: layer for layer in root.findall("stack/layer")}
-        assert root.attrib["w"] == "968"
-        assert root.attrib["h"] == "416"
+        assert root.attrib["w"] == "1032"
+        assert root.attrib["h"] == "728"
         assert set(layers) == {
             "__background__",
             "__guide__",
@@ -146,15 +146,79 @@ def test_workbench_is_openraster_with_named_layers_and_palette() -> None:
             "584",
             "64",
         )
-        # В углах слоя существующего элемента — невидимые якоря alpha=1:
-        # PhotoCraft обрезает прозрачные поля, а нам нужна вся рамка элемента.
+        # Палитра — настоящие блоки: поле 52×4.5 мм, квадратный QR 18 мм, портрет 30×40 мм.
+        assert (
+            layers["@add:field:last_name"].attrib["x"],
+            layers["@add:field:last_name"].attrib["y"],
+            layers["@add:qr"].attrib["x"],
+            layers["@add:qr"].attrib["y"],
+            layers["@add:photo"].attrib["x"],
+            layers["@add:photo"].attrib["y"],
+        ) == ("584", "64", "584", "216", "584", "376")
+        # Фон и подсказка заблокированы: Auto-Select их пропускает, а поля выбираются.
+        assert layers["__background__"].attrib["edit-locked"] == "true"
+        assert layers["__guide__"].attrib["edit-locked"] == "true"
+        assert "edit-locked" not in layers["@el:0"].attrib
+        assert "edit-locked" not in layers["@add:field:last_name"].attrib
+        # Почти прозрачная подложка alpha=1 по всему блоку: слой можно схватить в любой
+        # точке, а PhotoCraft не обрежет прозрачные поля рамки.
         with Image.open(io.BytesIO(z.read(layers["@el:0"].attrib["src"]))) as el:
             assert el.size == (448, 80)
-            for corner in ((0, 0), (447, 0), (0, 79), (447, 79)):
-                assert el.getpixel(corner)[3] == 1
-        with Image.open(io.BytesIO(z.read(layers["@add:qr"].attrib["src"]))) as chip:
-            assert chip.size == (352, 48)
-            assert chip.getpixel((0, 0))[3] == 255
+            assert el.getpixel((0, 0))[3] == 1
+            assert el.getpixel((447, 79))[3] == 1
+            assert el.getextrema()[3] == (1, 255)
+        with Image.open(io.BytesIO(z.read(layers["@add:field:last_name"].attrib["src"]))) as chip:
+            assert chip.size == (416, 36)
+            assert chip.getpixel((0, 0))[3] == 1
+            assert chip.getextrema()[3] == (1, 255)
+        with Image.open(io.BytesIO(z.read(layers["@add:qr"].attrib["src"]))) as qr:
+            assert qr.size == (144, 144)
+            assert qr.getextrema()[3] == (1, 255)
+        with Image.open(io.BytesIO(z.read(layers["@add:photo"].attrib["src"]))) as photo:
+            assert photo.size == (240, 320)
+            assert photo.getextrema()[3] == (255, 255)
+
+
+def test_workbench_palette_is_wysiwyg_with_three_line_full_name() -> None:
+    """Все поля в палитре — реальные блоки, ФИО — три строки, сетка в две колонки."""
+    spec = TemplateIn(name="58×80", kind="front", width_mm=58, height_mm=80)
+    fields = [
+        TemplateFieldOut(key=k, label=label, group="standard")
+        for k, label in [
+            ("last_name", "Фамилия"),
+            ("first_name", "Имя"),
+            ("middle_name", "Отчество"),
+            ("position", "Должность"),
+            ("organization", "Организация"),
+            ("last_name_en", "Last name"),
+            ("first_name_en", "First name"),
+            ("middle_name_en", "Middle name"),
+            ("position_en", "Position"),
+            ("organization_en", "Organization"),
+            ("full_name", "ФИО полностью"),
+        ]
+    ] + [TemplateFieldOut(key="extra.section", label="Секция", group="extra")]
+    data = build_workbench(spec, fields)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        root = ElementTree.fromstring(z.read("stack.xml"))
+        layers = {layer.attrib["name"]: layer for layer in root.findall("stack/layer")}
+        assert (root.attrib["w"], root.attrib["h"]) == ("1416", "967")
+        # Две колонки по 52 мм с зазором 2 мм; поля выровнены по верху.
+        last_name = layers["@add:field:last_name"]
+        assert (last_name.attrib["x"], last_name.attrib["y"]) == ("536", "64")
+        assert layers["@add:field:middle_name_en"].attrib["x"] == "968"
+        assert layers["@add:field:full_name"].attrib["y"] == "281"
+        assert "@add:field:full_name" in layers
+        full = layers["@add:field:full_name"]
+        with Image.open(io.BytesIO(z.read(full.attrib["src"]))) as full_name:
+            assert full_name.size == (416, 108)
+            assert full_name.getextrema()[3] == (1, 255)
+        with Image.open(io.BytesIO(z.read(layers["@add:field:organization"].attrib["src"]))) as org:
+            assert org.size == (416, 105)
+        with Image.open(io.BytesIO(z.read(layers["@add:qr"].attrib["src"]))) as qr:
+            assert qr.size == (144, 144)
+        with Image.open(io.BytesIO(z.read(layers["@add:photo"].attrib["src"]))) as photo:
+            assert photo.size == (240, 320)
 
 
 # ---------------------------------------------------------------- import_workbench
@@ -187,23 +251,24 @@ def test_import_real_photocraft_psd() -> None:
         "align": "center",
         "bold": True,
     }
-    # Масштабированный в Free Transform слой: геометрия и кегли пропорциональны высоте.
+    # Не тронутые слои: геометрия и стиль совпали с исходным шаблоном.
     assert (organization.x_mm, organization.y_mm) == (4.0, 16.0)
-    assert (organization.w_mm, organization.h_mm) == (49.12, 14.75)
-    assert (organization.font_size, organization.min_font_size) == (13.52, 8.6)
+    assert (organization.w_mm, organization.h_mm) == (40.0, 12.0)
+    assert (organization.font_size, organization.min_font_size) == (11.0, 7.0)
     assert (organization.max_lines, organization.align, organization.bold) == (3, "left", False)
-    # Поле, перенесённое из палитры: геометрия слоя и дефолтный стиль нового поля.
+    # Поле, перенесённое из палитры в том же размере: кегль, жирность и одна строка — как
+    # в WYSIWYG-блоке «Фамилия»; слой обрезан по правому краю рамки.
     assert (last_name.x_mm, last_name.y_mm, last_name.w_mm, last_name.h_mm) == (
-        12.5,
-        27.0,
-        44.0,
-        6.0,
+        24.0,
+        30.62,
+        40.0,
+        4.5,
     )
-    assert (last_name.font_size, last_name.min_font_size, last_name.max_lines) == (10.0, 7.0, 1)
-    assert (last_name.align, last_name.bold) == ("left", False)
+    assert (last_name.font_size, last_name.min_font_size, last_name.max_lines) == (11.5, 8.0, 1)
+    assert (last_name.align, last_name.bold) == ("left", True)
     # Текст инструментом T: кириллица, кегль 10 pt и выравнивание из PSD.
     assert text.text == "Оргкомитет 2026"
-    assert (text.x_mm, text.y_mm, text.w_mm, text.h_mm) == (9.62, 35.62, 29.88, 3.38)
+    assert (text.x_mm, text.y_mm, text.w_mm, text.h_mm) == (2.38, 32.5, 29.88, 3.38)
     assert (text.font_size, text.min_font_size, text.max_lines) == (10.0, 7.0, 1)
     assert (text.align, text.bold) == ("left", False)
     # Скрытый @el:2 (QR) в шаблон не попал.
@@ -225,7 +290,7 @@ def test_import_ignores_hidden_outside_and_handles_qr_photo() -> None:
         _layer(psd, "@add:qr", 32 + 40 * 8, 64 + 25 * 8, 80, 80)
         _layer(psd, "@add:photo", 32 + 2 * 8, 64 + 30 * 8, 80, 64)
         _layer(psd, "@add:field:last_name", 32 + 4 * 8, 64 + 28 * 8, 160, 40)
-        _layer(psd, "@add:field:position", 584, 120, 352, 48)  # палитра вне рамки
+        _layer(psd, "@add:field:position", 584, 116, 416, 34)  # палитра вне рамки
         _layer(psd, "decor", 584, 300, 100, 50)  # неизвестный слой вне рамки
 
     out = import_workbench(_psd_bytes(size, add), _spec(), _fields())
@@ -250,6 +315,33 @@ def test_import_ignores_hidden_outside_and_handles_qr_photo() -> None:
         20.0,
         5.0,
     )
+    # Кегль и стиль нового поля масштабируются от WYSIWYG-блока палитры (52×4.5 мм).
+    assert last_name.font_size == 12.78
+    assert last_name.min_font_size == 8.89
+    assert (last_name.max_lines, last_name.align, last_name.bold) == (1, "left", True)
+
+
+def test_import_full_name_from_palette_keeps_three_lines() -> None:
+    spec = TemplateIn(name="58×80 с ФИО", kind="front", width_mm=58, height_mm=80)
+    fields = [
+        TemplateFieldOut(key="full_name", label="ФИО полностью", group="special"),
+    ]
+    layout = _layout(spec, fields)
+    size = (layout.width, layout.height)
+    full = next(e for e in layout.entries if e.kind == "field")
+    assert (full.w, full.h) == (416, 108)
+    # Переносим блок ФИО из палитры на наклейку без изменения размера.
+    left = 32 + 3 * 8
+    top = 64 + 4 * 8
+
+    def add(psd: Any) -> None:
+        _layer(psd, "@add:field:full_name", left, top, full.w, full.h)
+
+    out = import_workbench(_psd_bytes(size, add), spec, fields)
+    el = out.elements[0]
+    assert (el.w_mm, el.h_mm) == (52.0, 13.5)
+    assert (el.font_size, el.min_font_size, el.max_lines) == (11.5, 8.0, 3)
+    assert (el.align, el.bold) == ("center", True)
 
 
 def test_import_clips_layer_to_label_edge() -> None:
@@ -292,7 +384,7 @@ def test_import_rejects_wrong_canvas_not_psd_and_oversize() -> None:
     err = _app_error(import_workbench, small, _spec(), _fields())
     assert (err.code, err.status_code) == ("photocraft_invalid", 422)
     assert err.details["reason"] == "canvas_size"
-    assert err.details["expected"] == [968, 416]
+    assert err.details["expected"] == [1032, 728]
     assert err.details["actual"] == [100, 100]
 
     err = _app_error(import_workbench, b"not a psd", _spec(), _fields())
@@ -357,7 +449,9 @@ async def test_api_workbench_and_apply_photocraft(login_as: LoginAs) -> None:
     assert [e["field"] for e in saved["elements"]] == ["full_name", "last_name"]
     assert saved["elements"][0]["font_size"] == 16.0
     assert saved["elements"][1]["x_mm"] == 4.0
-    assert (saved["elements"][1]["y_mm"], saved["elements"][1]["font_size"]) == (28.0, 10.0)
+    assert (saved["elements"][1]["y_mm"], saved["elements"][1]["font_size"]) == (28.0, 15.33)
+    assert saved["elements"][1]["bold"] is True
+    assert saved["elements"][1]["max_lines"] == 1
 
     got = await c.get(f"/api/admin/conferences/{conference_id}/templates/{template_id}")
     assert got.status_code == 200, got.text

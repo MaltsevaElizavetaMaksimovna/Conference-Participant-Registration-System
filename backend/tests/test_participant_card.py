@@ -217,7 +217,7 @@ async def test_photo_url_and_content_or_not_found(
 
     r = await c.get(f"/api/participants/{p.id}")
     assert r.status_code == 200, r.text
-    assert r.json()["photo_url"] == f"/api/participants/{p.id}/photo"
+    assert r.json()["photo_url"] == f"/api/participants/{p.id}/photo?v=5.jpg"
 
     photo_r = await c.get(f"/api/participants/{p.id}/photo")
     assert photo_r.status_code == 200, photo_r.text

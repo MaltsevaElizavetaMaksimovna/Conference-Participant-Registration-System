@@ -1,15 +1,17 @@
 """Обмен макетом наклейки с PhotoCraft (self-hosted web-редактор).
 
-Редактор PhotoCraft не имеет API для управления из браузера, поэтому обмен идёт файлами:
+Редактор PhotoCraft не имеет API для управления из браузера, поэтому обмен идёт файлами
+(веб-интерфейс Regsys делает это автоматически через same-origin iframe и `regsys-bridge.js`):
 
 1. `build_workbench` собирает OpenRaster (.ora): рамка наклейки, слой-подложка и по слою на
-   каждый элемент шаблона. В правой части холста — палитра свободных полей (`@add:…`), QR и
-   фото; её слои можно перетаскивать на наклейку. Слои шаблона называются `@el:<номер>`,
-   служебные (подложка и подсказки) — `__…`.
+   каждый элемент шаблона. В правой части холста — WYSIWYG-палитра свободных полей
+   (`@add:…`), квадратный QR и портретное фото; её слои можно перетаскивать на наклейку.
+   Слои шаблона называются `@el:<номер>`, служебные (подложка и подсказки) — `__…`.
 2. Пользователь открывает .ora в PhotoCraft, двигает/масштабирует слои и сохраняет PSD.
 3. `import_workbench` читает PSD: геометрия слоёв внутри рамки становится элементами шаблона,
-   стиль существующих элементов сохраняется. Новые поля из палитры получают разумные
-   значения по умолчанию, а текстовые слои, набранные инструментом «Текст», — тип `text`.
+   стиль существующих элементов сохраняется. Новые поля из палитры получают кегль,
+   жирность и число строк из WYSIWYG-блока (пропорционально размеру слоя), а текстовые
+   слои, набранные инструментом «Текст», — тип `text`.
 
 Всё, что вне белой рамки наклейки или скрыто, в шаблон не попадает. Размер холста не должен
 меняться: координаты считаются от фиксированных полей макета.
@@ -32,28 +34,67 @@ from pydantic import ValidationError
 from app.badges.render.data import SAMPLE, LabelData
 from app.badges.render.fonts import font
 from app.badges.render.label import DPI, render_label
-from app.badges.render.text_fit import fit_text
+from app.badges.render.text_fit import LINE_SPACING, fit_text
 from app.core.errors import AppError
 from app.templates.schemas import MAX_ELEMENTS, TemplateElement, TemplateFieldOut, TemplateIn
 
 PX_PER_MM = 8.0  # рабочий холст: 8 px/мм (203.2 dpi), удобно переводить в миллиметры
-PALETTE_W_MM = 44.0
-PALETTE_H_MM = 6.0
-PALETTE_PITCH_MM = 7.0
-PALETTE_FONT_PT = 10.0
-ROWS_PER_COLUMN = 8
+PALETTE_FIELD_W_MM = 52.0  # ширина блока поля в палитре (для 58-мм наклейки)
+PALETTE_FIELD_MARGIN_MM = 4.0  # но не шире наклейки минус поля
+PALETTE_QR_MM = 18.0
+PALETTE_PHOTO_W_MM = 30.0
+PALETTE_PHOTO_H_MM = 40.0
+PALETTE_GAP_MM = 2.0
+PALETTE_COLUMNS = 2
+PALETTE_TWO_COLUMNS_AFTER = 6
 SIDE_MARGIN = 32
 TOP_MARGIN = 64
 LABEL_GAP = 40
-COLUMN_GAP = 24
 MAX_IMPORT_BYTES = 10 * 1024 * 1024
 MAX_LAYERS = 500
 _EL = re.compile(r"^@el:(\d+)$")
 _ADD_FIELD = re.compile(r"^@add:field:(.+)$")
 _TEXT_COLOR = (17, 24, 39, 255)
-PALETTE_BG = (238, 242, 247, 255)
-PALETTE_BORDER = (148, 163, 184, 255)
-PALETTE_HINT = (100, 116, 139, 255)
+
+
+@dataclass(frozen=True)
+class FieldPreset:
+    """Как поле выглядит в итоговой наклейке (и, следовательно, в палитре)."""
+
+    pt: float
+    bold: bool = False
+    max_lines: int = 1
+    align: str = "left"
+    placeholder: str | None = None
+
+
+# Кегли подобраны так, чтобы образец SAMPLE помещался в блок 52 мм без уменьшения.
+FIELD_PRESETS: dict[str, FieldPreset] = {
+    "full_name": FieldPreset(11.5, True, 3, "center", "Фамилия\nИмя\nОтчество"),
+    "last_name": FieldPreset(11.5, True),
+    "first_name": FieldPreset(12.0, True),
+    "middle_name": FieldPreset(12.0, True),
+    "position": FieldPreset(10.5),
+    "organization": FieldPreset(11.0, max_lines=3),
+    "last_name_en": FieldPreset(12.0, True),
+    "first_name_en": FieldPreset(11.5, True),
+    "middle_name_en": FieldPreset(11.5, True),
+    "position_en": FieldPreset(10.0),
+    "organization_en": FieldPreset(10.5, max_lines=3),
+}
+DEFAULT_FIELD_PRESET = FieldPreset(10.5)
+
+
+def _field_preset(key: str) -> FieldPreset:
+    return FIELD_PRESETS.get(key, DEFAULT_FIELD_PRESET)
+
+
+def _min_font_size(pt: float) -> float:
+    return max(6.0, round(pt * 0.7 * 2) / 2)
+
+
+def _line_height(pt: float, bold: bool) -> int:
+    return max(1, round(font(pt, bold=bold, dpi=DPI).size * LINE_SPACING))
 
 
 @dataclass(frozen=True)
@@ -64,6 +105,13 @@ class PaletteEntry:
     value: str
     x: int
     y: int
+    w: int
+    h: int
+    font_size: float = 0.0
+    min_font_size: float = 0.0
+    max_lines: int = 1
+    align: str = "left"
+    bold: bool = False
 
 
 @dataclass(frozen=True)
@@ -93,32 +141,80 @@ def _layout(spec: TemplateIn, fields: list[TemplateFieldOut]) -> Layout:
     label_w, label_h = _px(spec.width_mm), _px(spec.height_mm)
     label_x, label_y = SIDE_MARGIN, TOP_MARGIN
     candidates = _palette_fields(spec, fields)
-    items = [
-        PaletteEntry("field", f.key, f.label, SAMPLE.value(f.key) or f.label, 0, 0)
-        for f in candidates
-    ]
-    items.append(PaletteEntry("qr", "qr", "QR-код", "", 0, 0))
-    items.append(PaletteEntry("photo", "photo", "Фото участника", "", 0, 0))
-    columns = max(1, math.ceil(len(items) / ROWS_PER_COLUMN))
-    rows_used = min(ROWS_PER_COLUMN, len(items))
+    field_w = _px(max(8.0, min(PALETTE_FIELD_W_MM, spec.width_mm - PALETTE_FIELD_MARGIN_MM)))
+    row_gap = _px(PALETTE_GAP_MM)
+    column_gap = _px(PALETTE_GAP_MM)
+
+    items: list[PaletteEntry] = []
+    for f in candidates:
+        preset = _field_preset(f.key)
+        value = preset.placeholder or f.label
+        h = preset.max_lines * _line_height(preset.pt, preset.bold)
+        fitted = fit_text(
+            value,
+            field_w,
+            h,
+            font_size=preset.pt,
+            min_font_size=_min_font_size(preset.pt),
+            max_lines=preset.max_lines,
+            bold=preset.bold,
+            dpi=DPI,
+        )
+        # Показываем ровно тот кегль, который получит новое поле: если длинное название
+        # пришлось уменьшить, уменьшается и стиль будущего элемента.
+        pt = fitted.pt
+        items.append(
+            PaletteEntry(
+                "field",
+                f.key,
+                f.label,
+                value,
+                0,
+                0,
+                field_w,
+                h,
+                font_size=pt,
+                min_font_size=min(pt, _min_font_size(pt)),
+                max_lines=preset.max_lines,
+                align=preset.align,
+                bold=preset.bold,
+            )
+        )
+    qr_px = _px(PALETTE_QR_MM)
+    items.append(PaletteEntry("qr", "qr", "QR-код", "", 0, 0, qr_px, qr_px))
+    photo_w, photo_h = _px(PALETTE_PHOTO_W_MM), _px(PALETTE_PHOTO_H_MM)
+    items.append(PaletteEntry("photo", "photo", "Фото участника", "", 0, 0, photo_w, photo_h))
+
+    columns = PALETTE_COLUMNS if len(items) > PALETTE_TWO_COLUMNS_AFTER else 1
+    rows = max(1, math.ceil(len(items) / columns))
     palette_x = label_x + label_w + LABEL_GAP
-    palette_w = columns * _px(PALETTE_W_MM) + max(0, columns - 1) * COLUMN_GAP if columns else 0
-    palette_h = rows_used * _px(PALETTE_PITCH_MM) if rows_used else 0
-    width = palette_x + palette_w + SIDE_MARGIN if columns else label_x + label_w + SIDE_MARGIN
-    height = TOP_MARGIN + max(label_h, palette_h) + SIDE_MARGIN
+    palette_w = columns * field_w + max(0, columns - 1) * column_gap if items else 0
+    col_heights = [0] * columns
     entries: list[PaletteEntry] = []
     for i, item in enumerate(items):
-        col, row = divmod(i, ROWS_PER_COLUMN)
+        col = i // rows
+        y = label_y + col_heights[col]
         entries.append(
             PaletteEntry(
                 kind=item.kind,
                 key=item.key,
                 label=item.label,
                 value=item.value,
-                x=palette_x + col * (_px(PALETTE_W_MM) + COLUMN_GAP),
-                y=label_y + row * _px(PALETTE_PITCH_MM),
+                x=palette_x + col * (field_w + column_gap),
+                y=y,
+                w=item.w,
+                h=item.h,
+                font_size=item.font_size,
+                min_font_size=item.min_font_size,
+                max_lines=item.max_lines,
+                align=item.align,
+                bold=item.bold,
             )
         )
+        col_heights[col] += item.h + row_gap
+    palette_h = max(col_heights) - row_gap if items else 0
+    width = palette_x + palette_w + SIDE_MARGIN if items else label_x + label_w + SIDE_MARGIN
+    height = TOP_MARGIN + max(label_h, palette_h) + SIDE_MARGIN
     return Layout(
         width=width,
         height=height,
@@ -133,18 +229,18 @@ def _layout(spec: TemplateIn, fields: list[TemplateFieldOut]) -> Layout:
     )
 
 
-def _add_anchors(img: Image.Image) -> None:
-    """Крошечные точки в углах рамки: PhotoCraft обрезает прозрачные поля слоя, а нам нужна
-    вся рамка элемента, включая выравнивание и пустое место вокруг текста."""
-    w, h = img.size
-    for pos in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
-        pixel = img.getpixel(pos)
-        if isinstance(pixel, tuple) and pixel[3] == 0:
-            img.putpixel(pos, (0, 0, 0, 1))
+def _selectable_base(w: int, h: int) -> Image.Image:
+    """Почти прозрачная подложка на весь прямоугольник слоя.
+
+    PhotoCraft обрезает полностью прозрачные поля, а Auto-Select выбирает слой только по его
+    непрозрачным пикселям. Alpha=1 не видна на наклейке, но позволяет схватить блок в любой
+    точке — в том числе между буквами — и сохраняет рамку элемента при экспорте.
+    """
+    return Image.new("RGBA", (w, h), (0, 0, 0, 1))
 
 
 def _render_text_layer(el: TemplateElement, value: str, w: int, h: int) -> Image.Image:
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    img = _selectable_base(w, h)
     fitted = fit_text(
         value,
         w,
@@ -167,7 +263,6 @@ def _render_text_layer(el: TemplateElement, value: str, w: int, h: int) -> Image
             x = 0
         draw.text((round(x), y), line, font=fitted.font, fill=_TEXT_COLOR)
         y += fitted.line_height
-    _add_anchors(img)
     return img
 
 
@@ -184,9 +279,8 @@ def _qr_layer(w: int, h: int) -> Image.Image:
     rendered = render_label(mini, LabelData(profile_url=SAMPLE.profile_url), dpi=DPI).image
     mask = rendered.convert("L").resize((w, h), Image.Resampling.NEAREST)
     mask = mask.point(lambda p: 255 if p < 128 else 0)
-    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    layer = _selectable_base(w, h)
     layer.paste(Image.new("RGBA", (w, h), _TEXT_COLOR), mask=mask)
-    _add_anchors(layer)
     return layer
 
 
@@ -206,7 +300,6 @@ def _photo_layer(w: int, h: int) -> Image.Image:
     text = "ФОТО"
     tw = label_font.getlength(text)
     draw.text((max(0, (w - tw) / 2), int(h * 0.72)), text, font=label_font, fill=(75, 85, 99, 255))
-    _add_anchors(layer)
     return layer
 
 
@@ -277,7 +370,7 @@ def _guide_layer(spec: TemplateIn, layout: Layout) -> Image.Image:
     )
     _draw_line(
         draw,
-        "Двигайте и масштабируйте слои внутри рамки.",
+        "Тяните поля мышкой — Auto-Select можно не выключать.",
         layout.label_x,
         37,
         layout.label_w,
@@ -288,7 +381,7 @@ def _guide_layer(spec: TemplateIn, layout: Layout) -> Image.Image:
     if layout.entries:
         _draw_line(
             draw,
-            "ПОЛЯ: перетащите на наклейку",
+            "ПОЛЯ — В РЕАЛЬНОМ РАЗМЕРЕ",
             layout.palette_x,
             10,
             layout.palette_w,
@@ -298,7 +391,7 @@ def _guide_layer(spec: TemplateIn, layout: Layout) -> Image.Image:
         )
         _draw_line(
             draw,
-            "Слой вне рамки или скрытый в шаблон не попадёт.",
+            "Перетащите поле на наклейку. Фон и подсказка заблокированы.",
             layout.palette_x,
             37,
             layout.palette_w,
@@ -310,45 +403,35 @@ def _guide_layer(spec: TemplateIn, layout: Layout) -> Image.Image:
 
 
 def _palette_layer(entry: PaletteEntry, w: int, h: int) -> Image.Image:
-    """Плашка палитры: непрозрачная, чтобы её было удобно выделить и перетащить."""
-    img = Image.new("RGBA", (w, h), PALETTE_BG)
+    """WYSIWYG-блок палитры: тот же текст, шрифт и кегль, что будут на наклейке."""
+    img = _selectable_base(w, h)
     draw = ImageDraw.Draw(img)
-    draw.rectangle((0, 0, w - 1, h - 1), outline=PALETTE_BORDER, width=2)
-    pad = 10
     if entry.kind == "field":
-        _draw_line(
-            draw,
-            entry.label.upper(),
-            pad,
-            2,
-            w - 2 * pad,
-            pt=6.5,
-            bold=True,
-            fill=PALETTE_HINT,
-        )
-        _draw_line(
-            draw,
+        fitted = fit_text(
             entry.value,
-            pad,
-            18,
-            w - 2 * pad,
-            pt=9.5,
-            bold=True,
-            fill=_TEXT_COLOR,
+            w,
+            h,
+            font_size=entry.font_size,
+            min_font_size=entry.min_font_size,
+            max_lines=entry.max_lines,
+            bold=entry.bold,
+            dpi=DPI,
         )
-    else:
-        title = "QR-код" if entry.kind == "qr" else "Фото участника"
-        _draw_line(
-            draw,
-            title,
-            pad,
-            15,
-            w - 2 * pad,
-            pt=10,
-            bold=True,
-            fill=_TEXT_COLOR,
-            align="center",
-        )
+        y = 0
+        for line in fitted.lines:
+            line_w = fitted.font.getlength(line)
+            if entry.align == "center":
+                x = (w - line_w) / 2
+            elif entry.align == "right":
+                x = w - line_w
+            else:
+                x = 0
+            draw.text((round(x), y), line, font=fitted.font, fill=_TEXT_COLOR)
+            y += fitted.line_height
+    elif entry.kind == "qr":
+        return _qr_layer(w, h)
+    elif entry.kind == "photo":
+        return _photo_layer(w, h)
     return img
 
 
@@ -385,9 +468,12 @@ def _stack_xml(width: int, height: int, entries: list[tuple[str, int, int]]) -> 
     ]
     for i, (name, x, y) in enumerate(entries):
         src = quoteattr(f"data/layer{i}.png")
+        # Фон и подсказка не должны выбираться кликом: Auto-Select пропускает заблокированные
+        # слои, поэтому поля удобно перетаскивать, не выключая Auto-Select.
+        lock = ' edit-locked="true"' if name.startswith("__") else ""
         lines.append(
             f'  <layer name={quoteattr(name)} src={src} x="{x}" y="{y}" opacity="1.0" '
-            'visibility="visible" composite-op="svg:src-over"/>'
+            f'visibility="visible" composite-op="svg:src-over"{lock}/>'
         )
     lines += [" </stack>", "</image>"]
     return "\n".join(lines).encode("utf-8")
@@ -422,14 +508,13 @@ def build_workbench(spec: TemplateIn, fields: list[TemplateFieldOut]) -> bytes:
             )
         )
     for entry in layout.entries:
-        w, h = _px(PALETTE_W_MM), _px(PALETTE_H_MM)
         if entry.kind == "field":
             name = f"@add:field:{entry.key}"
         elif entry.kind == "qr":
             name = "@add:qr"
         else:
             name = "@add:photo"
-        layers.append((name, _palette_layer(entry, w, h), entry.x, entry.y))
+        layers.append((name, _palette_layer(entry, entry.w, entry.h), entry.x, entry.y))
     entries = [(name, x, y) for name, _, x, y in reversed(layers)]
     xml = _stack_xml(layout.width, layout.height, entries)
     merged = Image.new("RGBA", (layout.width, layout.height), (255, 255, 255, 255))
@@ -561,10 +646,10 @@ def _scaled(value: float, scale: float) -> float:
     return round(max(0.1, value * scale), 2)
 
 
-def _new_field_element(key: str, geom: _Geometry) -> TemplateElement:
-    """Поле из палитры: кегль и минимальный кегль пропорциональны высоте чипа 6 мм."""
-    scale = geom.px_h / _px(PALETTE_H_MM)
-    font_size = _scaled(PALETTE_FONT_PT, scale)
+def _new_field_element(key: str, geom: _Geometry, entry: PaletteEntry) -> TemplateElement:
+    """Поле из палитры: стиль — как в WYSIWYG-блоке, кегль масштабируется по высоте слоя."""
+    scale = geom.px_h / max(1, entry.h)
+    font_size = _scaled(entry.font_size, scale)
     return TemplateElement(
         type="field",
         field=key,
@@ -573,10 +658,10 @@ def _new_field_element(key: str, geom: _Geometry) -> TemplateElement:
         w_mm=geom.w_mm,
         h_mm=geom.h_mm,
         font_size=font_size,
-        min_font_size=min(font_size, _scaled(7.0, scale)),
-        max_lines=1,
-        align="left",
-        bold=False,
+        min_font_size=min(font_size, _scaled(entry.min_font_size, scale)),
+        max_lines=entry.max_lines,
+        align=entry.align,  # type: ignore[arg-type]  # значения задаёт FIELD_PRESETS
+        bold=entry.bold,
     )
 
 
@@ -660,6 +745,7 @@ def import_workbench(data: bytes, spec: TemplateIn, fields: list[TemplateFieldOu
 
     try:
         known_keys = {f.key for f in _palette_fields(spec, fields)} | {"qr", "photo"}
+        palette_by_key = {entry.key: entry for entry in layout.entries if entry.kind == "field"}
         collected: list[tuple[float, float, int, TemplateElement]] = []
         used_names: set[str] = set()
         unknown_inside: list[str] = []
@@ -727,7 +813,7 @@ def import_workbench(data: bytes, spec: TemplateIn, fields: list[TemplateFieldOu
                 if key not in known_keys or key in ("qr", "photo"):
                     unknown_inside.append(name)
                     continue
-                element = _new_field_element(key, geom)
+                element = _new_field_element(key, geom, palette_by_key[key])
             elif name in ("@add:qr", "@add:photo"):
                 if geom is None:
                     continue
