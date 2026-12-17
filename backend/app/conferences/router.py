@@ -1,6 +1,6 @@
 """Конференции (AD-01, B1-04)."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import Limit, Offset, Page, err
@@ -109,6 +109,32 @@ async def conferences_activate(
     return await service.activate_conference(session, conference_id)
 
 
+@router.delete(
+    "/{conference_id}",
+    operation_id="conferences_delete",
+    summary="Удалить конференцию",
+    description=(
+        "Разрешение: `conferences.manage`. Удалить можно только неактивную конференцию "
+        "без участников. Её шаблоны, доп. поля, заявки терминалов и служебные журналы "
+        "очищаются, терминалы отвязываются. Конференция с участниками — `409 "
+        "conference_in_use`; активная — `409 conference_active`."
+    ),
+    status_code=204,
+    response_class=Response,
+    dependencies=staff("conferences.manage", write=True),
+    responses=err(
+        401,
+        403,
+        _NOT_FOUND,
+        (409, "`conference_active`: конференция активна; `conference_in_use`: есть участники"),
+    ),
+)
+async def conferences_delete(
+    conference_id: int, session: AsyncSession = Depends(get_session)
+) -> None:
+    await service.delete_conference(session, conference_id)
+
+
 @router.post(
     "/{conference_id}/pairing-code",
     operation_id="conferences_pairing_code",
@@ -123,9 +149,11 @@ async def conferences_activate(
     responses=err(401, 403, _NOT_FOUND),
 )
 async def conferences_pairing_code(
-    conference_id: int, session: AsyncSession = Depends(get_session)
+    conference_id: int, request: Request, session: AsyncSession = Depends(get_session)
 ) -> ConferencePairingCodeOut:
-    return await service.issue_pairing_code(session, conference_id)
+    return await service.issue_pairing_code(
+        session, conference_id, request.app.state.settings.secret_key
+    )
 
 
 @active_router.get(

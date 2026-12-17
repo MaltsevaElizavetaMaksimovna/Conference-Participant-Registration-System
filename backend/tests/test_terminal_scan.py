@@ -9,6 +9,7 @@ from tests.registration_helpers import (
     ALREADY_SUFFIX,
     NOT_FOUND,
     NOT_PAIRED,
+    auth,
     events,
     make_conference,
     make_participant,
@@ -18,6 +19,24 @@ from tests.registration_helpers import (
 )
 
 LINK = "https://invite.example.ru/event?id={}"
+
+
+async def test_write_requests_are_rate_limited_per_terminal(
+    app: FastAPI, db_client: httpx.AsyncClient, db: AsyncSession, devices: Devices
+) -> None:
+    conference = await make_conference(db)
+    await make_participant(db, conference, "B24-1001")
+    _, token = await devices.terminal()
+    app.state.settings.terminal_write_rate_limit = 2
+    app.state.terminal_write_limiter = None
+    for _ in range(2):
+        r = await db_client.post(
+            "/api/terminal/scan", headers=auth(token), json={"raw": "B24-1001"}
+        )
+        assert r.status_code == 200
+    r = await db_client.post("/api/terminal/scan", headers=auth(token), json={"raw": "B24-1001"})
+    assert r.status_code == 429
+    assert r.json()["code"] == "too_many_requests"
 
 
 async def test_found_shows_print_spelling(

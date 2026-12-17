@@ -71,9 +71,10 @@ async def claim(
     secret: str,
     ip: str | None,
     user_agent: str | None,
+    secret_key: str | None = None,
 ) -> TerminalPairing:
     """Создать заявку по коду конференции. Код проверяется по хешу."""
-    conference = await find_by_pairing_code(session, code)
+    conference = await find_by_pairing_code(session, code, secret_key)
     if conference is None:
         raise _invalid_code()
     now = datetime.now(UTC)
@@ -294,26 +295,27 @@ async def reject(session: AsyncSession, pairing_id: int) -> None:
 # ----------------------------------------------------------------------- агент
 
 
-async def issue_printer_code(session: AsyncSession, printer_id: int) -> tuple[str, datetime]:
+async def issue_printer_code(
+    session: AsyncSession, printer_id: int, secret_key: str | None = None
+) -> tuple[str, datetime]:
     """Одноразовый код для агента печати; в БД — только хеш."""
     printer = await session.get(Printer, printer_id, with_for_update=True)
     if printer is None:
         raise AppError("printer_not_found", "Принтер не найден", 404)
     code = generate_pairing_code()
     expires_at = datetime.now(UTC) + timedelta(seconds=PRINTER_CODE_TTL_S)
-    printer.pairing_code_hash = hash_pairing_code(code)
+    printer.pairing_code_hash = hash_pairing_code(code, secret_key)
     printer.pairing_code_expires_at = expires_at
     await session.commit()
     return format_pairing_code(code), expires_at
 
 
-async def pair_agent(session: AsyncSession, code: str) -> str:
+async def pair_agent(session: AsyncSession, code: str, secret_key: str | None = None) -> str:
     """Обменять код на токен агента. Код одноразовый."""
     normalized = normalize_pairing_code(code)
+    hashes = {hash_pairing_code(normalized, secret_key), hash_pairing_code(normalized)}
     printer = await session.scalar(
-        select(Printer)
-        .where(Printer.pairing_code_hash == hash_pairing_code(normalized))
-        .with_for_update()
+        select(Printer).where(Printer.pairing_code_hash.in_(hashes)).with_for_update()
     )
     if printer is None or printer.pairing_code_expires_at is None:
         raise _invalid_code()

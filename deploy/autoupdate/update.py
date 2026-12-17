@@ -354,6 +354,11 @@ def update(settings, root, check_only):
         report_finish(root, settings, state, record, monotonic(), None)
     if settings.get("maintenance") == {"mode": "immediate"} and not signed:
         raise UpdateError("Immediate updates require a trusted release signing key")
+    if not signed and not settings.get("allow_unsigned"):
+        raise UpdateError(
+            "A trusted release signing key is required (release_public_key); "
+            "allow_unsigned is permitted only for a local test stand"
+        )
     client = GitHubRelease(settings["repository"], os.getenv("REGSYS_GITHUB_TOKEN"))
     options = {"require_signature": True} if signed else {}
     latest = client.latest(state["installed"], state["blocked"], **options)

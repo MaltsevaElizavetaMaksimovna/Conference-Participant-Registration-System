@@ -222,6 +222,57 @@ async def test_removing_permission_from_registrar_takes_effect_on_next_login(
     ).status_code == 200  # остальное на месте
 
 
+async def test_role_change_revokes_sessions_when_enabled(
+    login_as: LoginAs, db: AsyncSession, app: FastAPI
+) -> None:
+    """С включённой настройкой смена прав роли сразу завершает её сессии."""
+    admin = await login_as("users.manage")
+    role = await create_role(db, None, "participants.view")
+    reg = await login_as(role=role)
+    assert (await reg.get("/api/auth/me")).status_code == 200
+
+    app.state.settings.revoke_sessions_on_role_change = True
+    r = await admin.put(
+        f"/api/admin/roles/{role.id}",
+        json={"name": role.name, "permissions": ["participants.view", "imports.run"]},
+    )
+    assert r.status_code == 200, r.text
+    assert (await reg.get("/api/auth/me")).status_code == 401
+
+
+async def test_restrict_role_grants_blocks_escalation(
+    login_as: LoginAs, db: AsyncSession, app: FastAPI
+) -> None:
+    """С включённым ограничением users.manage не может выдать права, которых у него нет."""
+    limited = await login_as("users.manage")
+    app.state.settings.restrict_role_grants = True
+    r = await limited.post(
+        "/api/admin/roles",
+        json={"name": "Повышенная", "permissions": ["conferences.manage"]},
+    )
+    assert r.status_code == 403
+    assert r.json()["details"]["missing"] == ["conferences.manage"]
+
+    role = await create_role(db, "Импорт", "imports.run")
+    r = await limited.post(
+        "/api/admin/users",
+        json={
+            "full_name": "Новый Сотрудник",
+            "login": "new-staff",
+            "password": "strong-pass-1",
+            "role_id": role.id,
+        },
+    )
+    assert r.status_code == 403
+
+    full = await login_as(*[str(p) for p in Permission])
+    r = await full.post(
+        "/api/admin/roles",
+        json={"name": "Повышенная", "permissions": ["conferences.manage"]},
+    )
+    assert r.status_code == 201, r.text
+
+
 async def test_adding_permission_also_waits_for_next_login(
     login_as: LoginAs, db: AsyncSession
 ) -> None:

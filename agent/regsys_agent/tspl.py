@@ -63,14 +63,37 @@ def _pack_bitmap(img: Image.Image) -> tuple[bytes, int, int]:
     return data, wb, img.height
 
 
+def _fit_orientation(img: Image.Image, width_mm: float, height_mm: float) -> Image.Image:
+    """Повернуть горизонтальный макет, чтобы он поместился на портретной ленте.
+
+    Горизонтальный шаблон 60×40 мм на ленте 40×60 мм нужно повернуть на 90°
+    против часовой стрелки и печатать как 40×60 мм. Иначе BITMAP шире области
+    печати и правая часть наклейки обрезается. Портретные и квадратные макеты
+    не поворачиваются.
+    """
+    if width_mm > height_mm:
+        return img.transpose(Image.Transpose.ROTATE_90)
+    return img
+
+
 def build_job(job: Job, dpi: int = DPI) -> bytes:
-    """Сформировать полное TSPL-задание для принтера."""
+    """Сформировать полное TSPL-задание для принтера.
+
+    Горизонтальные макеты (ширина больше высоты) печатаются повёрнутыми на 90°
+    под портретную подачу ленты: `SIZE` получает высоту и ширину макета, а
+    смещения калибровки `offset_x_mm`/`offset_y_mm` применяются уже в физических
+    осях ленты (после поворота).
+    """
     if not job.copies:
         return b""
 
     first = job.copies[0]
+    landscape = first.width_mm > first.height_mm
+    label_width_mm, label_height_mm = (
+        (first.height_mm, first.width_mm) if landscape else (first.width_mm, first.height_mm)
+    )
     header = (
-        f"SIZE {first.width_mm:g} mm,{first.height_mm:g} mm\r\n"
+        f"SIZE {label_width_mm:g} mm,{label_height_mm:g} mm\r\n"
         f"GAP {first.gap_mm:g} mm,0 mm\r\n"
         "DIRECTION 1\r\n"
         f"DENSITY {job.density}\r\n"
@@ -81,7 +104,8 @@ def build_job(job: Job, dpi: int = DPI) -> bytes:
     for copy in job.copies:
         with Image.open(io.BytesIO(copy.png)) as raw_img:
             img_1 = _to_mode_1(raw_img)
-        shifted = _shift_image(img_1, job.offset_x_mm, job.offset_y_mm, dpi)
+        oriented = _fit_orientation(img_1, copy.width_mm, copy.height_mm)
+        shifted = _shift_image(oriented, job.offset_x_mm, job.offset_y_mm, dpi)
         data, wb, h = _pack_bitmap(shifted)
         pages.extend(b"CLS\r\n")
         pages.extend(f"BITMAP 0,0,{wb},{h},0,".encode("ascii"))

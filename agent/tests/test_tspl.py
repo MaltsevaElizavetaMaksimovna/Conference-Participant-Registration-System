@@ -145,3 +145,63 @@ def test_tspl_bitmap_length_and_tail() -> None:
     expected_len = 4 * 10
     assert len(raw_job[idx : idx + expected_len]) == expected_len
     assert raw_job[idx + expected_len : idx + expected_len + 2] == b"\r\n"
+
+
+def test_tspl_landscape_is_rotated_to_portrait_label() -> None:
+    """Горизонтальный шаблон 60×40 печатается повёрнутым на 90° как 40×60."""
+    # В верхнем ряду исходника три чёрные точки слева. После поворота против
+    # часовой стрелки они окажутся в левом столбце внизу (строки 13..15):
+    # по одной чёрной точке в начале каждой из трёх строк.
+    img = Image.new("1", (16, 8), 1)
+    for x in range(3):
+        img.putpixel((x, 0), 0)
+
+    copy = Copy(png=_make_png(img), width_mm=60, height_mm=40, gap_mm=2)
+    job = Job(job_id=7, copies=[copy], density=10, speed=3)
+
+    raw_job = build_job(job)
+
+    assert raw_job.startswith(b"SIZE 40 mm,60 mm\r\n")
+    assert b"SIZE 60 mm,40 mm" not in raw_job
+    prefix = b"BITMAP 0,0,1,16,0,"
+    assert prefix in raw_job
+    idx = raw_job.index(prefix) + len(prefix)
+    data = raw_job[idx : idx + 16]
+    assert data == bytes([0xFF] * 13 + [0x7F] * 3)
+    assert raw_job[idx + 16 : idx + 18] == b"\r\n"
+
+
+def test_tspl_landscape_offsets_apply_after_rotation() -> None:
+    """Смещение калибровки задано в физических осях ленты, а не макета."""
+    # Одна чёрная точка в левом верхнем углу исходника 16×8.
+    # После поворота она в (0, 15); offset_y=-1 мм (8 точек) сдвигает её в (0, 7).
+    img = Image.new("1", (16, 8), 1)
+    img.putpixel((0, 0), 0)
+
+    copy = Copy(png=_make_png(img), width_mm=60, height_mm=40, gap_mm=2)
+    job = Job(job_id=8, copies=[copy], offset_y_mm=-1.0)
+
+    raw_job = build_job(job, dpi=DPI)
+
+    prefix = b"BITMAP 0,0,1,16,0,"
+    assert prefix in raw_job
+    idx = raw_job.index(prefix) + len(prefix)
+    data = raw_job[idx : idx + 16]
+    expected = bytearray([0xFF] * 16)
+    expected[7] = 0x7F
+    assert data == bytes(expected)
+
+
+def test_tspl_landscape_header_uses_first_copy_dimensions() -> None:
+    """Две горизонтальные копии: один заголовок 40×60 и две повёрнутые страницы."""
+    img = Image.new("1", (16, 8), 1)
+    img.putpixel((0, 0), 0)
+    c1 = Copy(png=_make_png(img), width_mm=60, height_mm=40, gap_mm=2)
+    c2 = Copy(png=_make_png(img), width_mm=60, height_mm=40, gap_mm=2)
+    job = Job(job_id=9, copies=[c1, c2])
+
+    raw_job = build_job(job)
+
+    assert raw_job.count(b"SIZE 40 mm,60 mm\r\n") == 1
+    assert raw_job.count(b"BITMAP 0,0,1,16,0,") == 2
+    assert raw_job.count(b"PRINT 1,1\r\n") == 2

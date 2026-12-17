@@ -426,9 +426,16 @@ def verify_backup(settings: Settings, dump: Path) -> dict[str, int]:
     finally:
         try:
             with psycopg.connect(admin_conninfo, password=target.password, autocommit=True) as conn:
-                conn.execute(f'DROP DATABASE IF EXISTS "{verify_db}" WITH (FORCE)')
-        except Exception:
-            pass
+                # Сначала рвём возможные соединения с проверочной БД (PII не должна оставаться
+                # на диске после проверки), затем удаляем её без FORCE.
+                conn.execute(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE datname = %s AND pid <> pg_backend_pid()",
+                    (verify_db,),
+                )
+                conn.execute(f'DROP DATABASE IF EXISTS "{verify_db}"')
+        except Exception as e:
+            print(f"backup verify cleanup failed: {type(e).__name__}: {e}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:

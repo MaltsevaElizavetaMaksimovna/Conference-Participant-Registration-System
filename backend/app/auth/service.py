@@ -1,6 +1,7 @@
 """Вход, выход и профиль сотрудника (RG-01, AD-03, AD-04, RG-05)."""
 
 import asyncio
+from collections.abc import Callable
 from datetime import timedelta
 
 from sqlalchemy import delete, func, select, update
@@ -28,6 +29,14 @@ from app.roles.service import as_codes, revoke_user_sessions, role_permissions
 _STALE_SESSION_AGE = timedelta(days=1)
 
 
+async def _guarded[T](gate: asyncio.Semaphore | None, fn: Callable[..., T], *args: object) -> T:
+    """Выполнить blocking-функцию в потоке, ограничив число одновременных Argon2."""
+    if gate is None:
+        return await asyncio.to_thread(fn, *args)
+    async with gate:
+        return await asyncio.to_thread(fn, *args)
+
+
 async def build_me(session: AsyncSession, user: StaffUser, permissions: list[str]) -> MeOut:
     role = await session.get(Role, user.role_id)
     assert role is not None  # role_id NOT NULL + FK
@@ -45,15 +54,29 @@ async def authenticate(
     session: AsyncSession,
     settings: Settings,
     limiter: LoginRateLimiter,
+    ip_limiter: LoginRateLimiter,
     *,
     login: str,
     password: str,
     ip: str | None,
     user_agent: str | None,
+    gate: asyncio.Semaphore | None = None,
 ) -> tuple[str, MeOut]:
     """Проверяет логин и пароль, заводит серверную сессию. Возвращает (токен cookie, профиль)."""
     login = login.strip()
     key = (ip or "-", login.casefold())
+    ip_key = (ip or "-", "*")
+
+    # Сначала общий бюджет IP: он не даёт менять логин, чтобы обойти лимит и запустить
+    # неограниченное число проверок Argon2 по фиктивному хэшу.
+    retry_after = ip_limiter.retry_after(ip_key)
+    if retry_after is not None:
+        raise AppError(
+            "too_many_requests",
+            "Слишком много неудачных попыток входа. Повторите позже",
+            429,
+            {"retry_after_s": retry_after},
+        )
 
     retry_after = limiter.retry_after(key)
     if retry_after is not None:
@@ -69,16 +92,19 @@ async def authenticate(
     )
     # Для неизвестного логина всё равно считаем argon2: время ответа не выдаёт, что логина нет
     hashed = user.password_hash if user is not None else dummy_hash()
-    password_ok = await asyncio.to_thread(verify_password, hashed, password)
+    password_ok = await _guarded(gate, verify_password, hashed, password)
     if user is None or not password_ok:
         limiter.fail(key)
+        ip_limiter.fail(ip_key)
         raise AppError("invalid_credentials", "Неверный логин или пароль", 401)
     if user.is_blocked:
         raise AppError("user_blocked", "Учётная запись заблокирована", 403)
+    # Успешный вход снимает блокировку пары (ip, логин), но не общий бюджет IP:
+    # иначе одна валидная учётка обнуляла бы защиту от перебора с этого адреса.
     limiter.reset(key)
 
     if await asyncio.to_thread(needs_rehash, user.password_hash):
-        user.password_hash = await asyncio.to_thread(hash_password, password)
+        user.password_hash = await _guarded(gate, hash_password, password)
 
     permissions = await role_permissions(session, user.role_id)
     now = utcnow()
@@ -134,12 +160,14 @@ async def set_panel_printer(session: AsyncSession, user_id: int, printer_id: int
 async def change_password(
     session: AsyncSession,
     limiter: LoginRateLimiter,
+    ip_limiter: LoginRateLimiter,
     *,
     user_id: int,
     session_id: str,
     ip: str | None,
     current_password: str,
     new_password: str,
+    gate: asyncio.Semaphore | None = None,
 ) -> None:
     """Смена собственного пароля: проверяет текущий, завершает остальные сессии, эту оставляет.
 
@@ -150,6 +178,7 @@ async def change_password(
     if user is None:  # сессия есть, а пользователя нет — быть не должно (FK)
         raise AppError("unauthenticated", "Требуется вход в систему", 401)
     key = (ip or "-", user.login.casefold())
+    ip_key = (ip or "-", "*")
 
     retry_after = limiter.retry_after(key)
     if retry_after is not None:
@@ -159,11 +188,12 @@ async def change_password(
             429,
             {"retry_after_s": retry_after},
         )
-    if not await asyncio.to_thread(verify_password, user.password_hash, current_password):
+    if not await _guarded(gate, verify_password, user.password_hash, current_password):
         limiter.fail(key)
+        ip_limiter.fail(ip_key)
         raise AppError("invalid_credentials", "Неверный текущий пароль", 401)
     limiter.reset(key)
 
-    user.password_hash = await asyncio.to_thread(hash_password, new_password)
+    user.password_hash = await _guarded(gate, hash_password, new_password)
     await revoke_user_sessions(session, user_id, keep_session_id=session_id)
     await session.commit()

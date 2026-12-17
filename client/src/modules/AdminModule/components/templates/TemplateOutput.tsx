@@ -3,22 +3,24 @@ import type { SubmitEvent } from 'react';
 import { useAppDispatch, useAppSelector } from '~/hooks/redux';
 import { fetchOverflow, testPrintTemplate } from '~/store/reducers/TemplateSlice';
 import { fetchPrinters } from '~/store/reducers/AdminSlice';
-import type { PrintJobOut, TemplateOut, TemplateTestPrintIn } from '~/models/api';
+import type { PrintJobOut, TemplateFieldOut, TemplateOut, TemplateTestPrintIn } from '~/models/api';
 import { PreviewImage } from './PreviewImage';
 import { TestPrintStatus } from './TestPrintStatus';
 
 interface TemplateOutputProps {
     template: TemplateOut;
+    fields: TemplateFieldOut[];
     blocked: boolean;
 }
 
-export function TemplateOutput({ template, blocked }: TemplateOutputProps) {
+export function TemplateOutput({ template, fields, blocked }: TemplateOutputProps) {
     const dispatch = useAppDispatch();
     
     const { overflow, overflowStatus, overflowError, testPrintJobId } = useAppSelector(state => state.templateReducer);
     const printers = useAppSelector(state => state.adminReducer.printers);
 
     const [participantId, setParticipantId] = useState<number | null>(null);
+    const fieldLabel = (key: string) => fields.find(field => field.key === key)?.label ?? key;
 
     const url = `/api/admin/conferences/${template.conference_id}/templates/${template.id}/preview.png?version=${template.version}${participantId ? `&participant_id=${participantId}` : ''}`;
 
@@ -49,7 +51,14 @@ export function TemplateOutput({ template, blocked }: TemplateOutputProps) {
     }
     return (
         <section className="template_fields" aria-label="Предпросмотр и печать">
-            <h2>Предпросмотр · версия {template.version}</h2>
+            <h2>Предпросмотр · {template.width_mm} × {template.height_mm} мм · версия {template.version}</h2>
+            {template.width_mm > template.height_mm && (
+                <p className="template_hint">
+                    Горизонтальный макет при печати автоматически поворачивается на 90°
+                    и печатается в ориентации {template.height_mm} × {template.width_mm} мм
+                    (ширина × высота).
+                </p>
+            )}
             
             <form onSubmit={handlePreview} className="template_actions">
                 <label>ID участника для образца
@@ -82,7 +91,7 @@ export function TemplateOutput({ template, blocked }: TemplateOutputProps) {
                                 onClick={() => setParticipantId(item.participant_id)}
                             >
                                 {item.full_name}
-                            </button> {item.field} — {item.value}
+                            </button> {fieldLabel(item.field)} — {item.value}
                         </li>
                     ))}
                 </ul>

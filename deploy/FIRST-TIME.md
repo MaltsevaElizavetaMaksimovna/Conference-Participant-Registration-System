@@ -296,14 +296,15 @@ nano .env.prod
    openssl rand -hex 24
    ```
    Скопируйте вывод (одна строка из букв и цифр) и вставьте после `=`.
-3. `RS_SECRET_KEY=` — ключ шифрования:
+3. `RS_SECRET_KEY=` — ключ подписи (не короче 32 байт, без пробелов по краям,
+   не стандартное значение):
    ```bash
    openssl rand -hex 32
    ```
    Так же вставьте вывод.
 4. `RS_BOOTSTRAP_ADMIN_LOGIN=admin` — оставьте.
 5. `RS_BOOTSTRAP_ADMIN_PASSWORD=` — придумайте пароль администратора панели
-   (не короче 8 символов) и впишите.
+   (не короче 12 символов) и впишите.
 6. `RS_TLS_ISSUER=` — выберите одно:
    - **`acme`** — если у домена публичная DNS-запись и сервер доступен из интернета
      на портах 80 и 443. Пример: `regsys.red.tpu.ru`. Тогда сертификат настоящий,
@@ -315,13 +316,19 @@ nano .env.prod
 
 Сохраните (`Ctrl+O`, Enter) и выйдите (`Ctrl+X`).
 
-Проверка, что ничего не потерялось:
+Проверка, что обязательные настройки заполнены, без вывода значений:
 
 ```bash
-grep -E "RS_PUBLIC_HOST|RS_SECRET_KEY|POSTGRES_PASSWORD|RS_BOOTSTRAP_ADMIN_LOGIN" .env.prod
+for key in RS_PUBLIC_HOST RS_SECRET_KEY POSTGRES_PASSWORD RS_BOOTSTRAP_ADMIN_LOGIN RS_BOOTSTRAP_ADMIN_PASSWORD; do
+  if grep -Eq "^${key}=[^[:space:]]" .env.prod; then
+    printf '%s: заполнено\n' "$key"
+  else
+    printf '%s: пропущено или пусто\n' "$key"
+  fi
+done
 ```
 
-Пароли в выводе будут видны — это ваш сервер, нормально. Никому этот вывод не пересылайте.
+Не выводите содержимое `.env.prod` в терминал при записи экрана или в отчёты.
 
 ---
 

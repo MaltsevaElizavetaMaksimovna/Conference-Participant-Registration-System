@@ -68,8 +68,6 @@ export const CreateTerminalModal = ({ onClose, terminal }: Props) => {
             setSaving(false);
         }
     };
-    console.log(formData.conference_id)
-
     return (
         <div className="add_user_modal_container" onClick={onClose}>
             <div className="add_user_modal" onClick={e => e.stopPropagation()}>

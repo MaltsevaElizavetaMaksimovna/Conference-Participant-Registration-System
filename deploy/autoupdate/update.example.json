@@ -4,6 +4,7 @@
   "initial_version": "v0.0.0",
   "env_file": "/path/to/current/regsys/.env.prod",
   "state_dir": "/var/lib/regsys-update",
+  "release_public_key": "/etc/regsys/release-signing.pub",
   "overlays": [],
   "maintenance": null
 }

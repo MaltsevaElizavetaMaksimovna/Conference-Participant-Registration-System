@@ -46,7 +46,7 @@ class Terminal(Base):
 
     id: Mapped[int] = pk()
     name: Mapped[str] = mapped_column(unique=True)
-    # Конференция, которую обслуживает терминал (NULL — старые установки, fallback на активную)
+    # Конференция, которую обслуживает терминал (NULL — ни к какой не привязан)
     conference_id: Mapped[int | None] = fk("conference.id", nullable=True)
     # sha256 hex токена терминала
     token_hash: Mapped[str | None] = mapped_column(unique=True)

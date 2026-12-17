@@ -514,3 +514,52 @@ async def test_16_error_message_no_url() -> None:
     assert "photos.test" not in err.reason
     assert "secret-folder" not in str(err)
     assert "secret-folder" not in err.reason
+
+
+async def test_redirect_does_not_forward_cookies() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/start":
+            return httpx.Response(
+                302,
+                headers={"Location": "/photo", "Set-Cookie": "example=value; Path=/"},
+            )
+        assert "cookie" not in request.headers
+        return httpx.Response(200, content=b"photo")
+
+    async def resolve(host: str, port: int) -> list[str]:
+        return ["93.184.216.34"]
+
+    assert (
+        await fetch_photo(
+            "https://photos.test/start",
+            max_bytes=100,
+            timeout_s=2,
+            max_redirects=1,
+            resolve=resolve,
+            transport=httpx.MockTransport(handler),
+        )
+        == b"photo"
+    )
+
+
+async def test_fetch_rejects_non_identity_encoding_without_reading_body() -> None:
+    class UnreadStream(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            yield pytest.fail("unexpectedly read the HTTP response body")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["accept-encoding"] == "identity"
+        return httpx.Response(200, headers={"Content-Encoding": "gzip"}, stream=UnreadStream())
+
+    async def resolve(host: str, port: int) -> list[str]:
+        return ["93.184.216.34"]
+
+    with pytest.raises(PhotoFetchError, match="unsupported_encoding"):
+        await fetch_photo(
+            "https://photos.test/photo",
+            max_bytes=100,
+            timeout_s=2,
+            max_redirects=1,
+            resolve=resolve,
+            transport=httpx.MockTransport(handler),
+        )

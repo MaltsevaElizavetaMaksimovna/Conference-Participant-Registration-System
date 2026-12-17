@@ -94,6 +94,9 @@ async def _download(
         address = await _pinned_address(host, port, resolve)
         bare = f"[{host}]" if ":" in host else host
         host_header = bare if port in (80, 443) else f"{bare}:{port}"
+        # httpx запоминает Set-Cookie по сетевому адресу запроса (закреплённому IP),
+        # а не по исходному имени. Не переносим cookies ни на один шаг редиректа.
+        client.cookies.clear()
         request = client.build_request(
             "GET",
             _pinned_url(url, address),
@@ -110,15 +113,18 @@ async def _download(
                 continue
             if response.status_code != 200:
                 raise PhotoFetchError("http_status")
+            encoding = response.headers.get("content-encoding", "identity").strip().lower()
+            if encoding not in ("", "identity"):
+                raise PhotoFetchError("unsupported_encoding")
             declared = response.headers.get("content-length")
             if declared is not None and declared.isdigit() and int(declared) > max_bytes:
                 raise PhotoFetchError("too_large")
             body = bytearray()
-            # распакованные куски: сжатое тело (если сервер всё же сжал) тоже упирается в лимит
+            # HTTP-сжатие отклонено до чтения; не копируем кусок сверх лимита.
             async for chunk in response.aiter_bytes():
-                body += chunk
-                if len(body) > max_bytes:
+                if len(chunk) > max_bytes - len(body):
                     raise PhotoFetchError("too_large")
+                body += chunk
             return bytes(body)
         finally:
             await response.aclose()

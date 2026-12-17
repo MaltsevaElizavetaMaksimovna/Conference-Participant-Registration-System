@@ -7,9 +7,11 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.badges.ratelimit import PublicRateLimiter
 from app.cli import migrate
 from app.core.config import Settings
 from app.core.db import make_engine
@@ -47,6 +49,36 @@ def _form(revision: str = "0" * 64) -> dict[str, str | bool]:
         "consent": True,
         "consent_revision": revision,
     }
+
+
+async def test_signup_daily_limit_per_conference(
+    admin_client: httpx.AsyncClient,
+    db: AsyncSession,
+    app: FastAPI,
+    signup_settings: Settings,
+) -> None:
+    conference = await make_conference(db)
+    await db.commit()
+    url = f"/api/public/signup/{conference.id}"
+    settings_url = f"/api/admin/conferences/{conference.id}/signup"
+    consent = "Согласие для тестовой конференции"
+    r = await admin_client.put(
+        settings_url,
+        json={"enabled": True, "consent_text": consent},
+        headers={"X-Requested-With": "rs"},
+    )
+    assert r.status_code == 200, r.text
+    info = await admin_client.get(url)
+    form = _form(info.json()["consent_revision"])
+
+    app.state.signup_daily_limiter = PublicRateLimiter(1, 24 * 60 * 60)
+    assert (await admin_client.post(url, json=form)).status_code == 200
+
+    second = _form(info.json()["consent_revision"])
+    second["email"] = "other@example.test"
+    r = await admin_client.post(url, json=second)
+    assert r.status_code == 429
+    assert r.json()["code"] == "signup_rate_limited"
 
 
 async def test_signup_without_smtp(

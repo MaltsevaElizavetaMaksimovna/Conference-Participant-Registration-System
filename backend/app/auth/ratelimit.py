@@ -63,3 +63,17 @@ def get_login_limiter(app: FastAPI) -> LoginRateLimiter:
         limiter = LoginRateLimiter(settings.login_max_failures, settings.login_fail_window_s)
         app.state.login_limiter = limiter
     return limiter
+
+
+def get_login_ip_limiter(app: FastAPI) -> LoginRateLimiter:
+    """Общий бюджет неудач с одного IP (ключ `(ip, "*")`), независимо от логина.
+
+    Нужен до проверки Argon2: иначе перебор случайных логинов запускает неограниченное
+    число дорогих проверок по фиктивному хэшу.
+    """
+    limiter: LoginRateLimiter | None = getattr(app.state, "login_ip_limiter", None)
+    if limiter is None:
+        settings = app.state.settings
+        limiter = LoginRateLimiter(settings.login_ip_max_failures, settings.login_fail_window_s)
+        app.state.login_ip_limiter = limiter
+    return limiter

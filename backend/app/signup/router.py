@@ -53,6 +53,7 @@ async def signup_create(
     state = request.app.state
     _limit(state.signup_ip_limiter, request.client.host if request.client else "unknown")
     _limit(state.signup_email_limiter, body.email)
+    _limit(state.signup_daily_limiter, str(conference_id))
     response.headers["Cache-Control"] = "no-store"
     return await service.create_signup(session, conference_id, body, state.settings)
 

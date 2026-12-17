@@ -7,7 +7,7 @@ from app.api.common import err
 from app.api.deps import staff
 from app.auth import service
 from app.auth.deps import SESSION_COOKIE, CurrentStaff, get_current_staff
-from app.auth.ratelimit import get_login_limiter
+from app.auth.ratelimit import get_login_ip_limiter, get_login_limiter
 from app.auth.schemas import LoginIn, MeOut, PanelPrinterIn, PasswordChangeIn
 from app.core.config import Settings
 from app.core.db import get_session
@@ -51,10 +51,12 @@ async def login(
         session,
         settings,
         get_login_limiter(request.app),
+        get_login_ip_limiter(request.app),
         login=body.login,
         password=body.password,
         ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
+        gate=request.app.state.login_hash_gate,
     )
     response.set_cookie(
         SESSION_COOKIE,
@@ -169,10 +171,12 @@ async def change_password(
     await service.change_password(
         session,
         get_login_limiter(request.app),
+        get_login_ip_limiter(request.app),
         user_id=current.user_id,
         session_id=current.session_id,
         ip=request.client.host if request.client else None,
         current_password=body.current_password,
         new_password=body.new_password,
+        gate=request.app.state.login_hash_gate,
     )
     return Response(status_code=204)

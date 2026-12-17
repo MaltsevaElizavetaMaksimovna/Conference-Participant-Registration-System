@@ -5,7 +5,6 @@
 Токен детерминированно выводится из секрета заявки и `RS_SECRET_KEY`, в БД — только хеш.
 """
 
-import hashlib
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -13,6 +12,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
+from app.core.pairing import hash_pairing_code
 from app.models.conference import Conference
 from app.models.device import Printer, Terminal
 from app.models.pairing import TerminalPairing
@@ -143,7 +144,9 @@ async def test_claim_approve_and_token(admin: StaffClient, db: AsyncSession) -> 
     assert printer is not None and printer.name == "XP-360B"
 
 
-async def test_pairing_code_is_stored_as_hash(admin: StaffClient, db: AsyncSession) -> None:
+async def test_pairing_code_is_stored_as_hash(
+    admin: StaffClient, db: AsyncSession, settings: Settings
+) -> None:
     conf = await make_conference(db)
     plain = (await admin.get(f"/api/admin/conferences/{conf.id}")).json()
     assert plain["pairing_code_set"] is False
@@ -155,8 +158,9 @@ async def test_pairing_code_is_stored_as_hash(admin: StaffClient, db: AsyncSessi
 
     row = await db.get(Conference, conf.id, populate_existing=True)
     assert row is not None
-    assert row.pairing_code_hash == hashlib.sha256(normalized.encode()).hexdigest()
+    assert row.pairing_code_hash == hash_pairing_code(normalized, settings.secret_key)
     assert row.pairing_code_hash != code
+    assert row.pairing_code_hash != hash_pairing_code(normalized)
     assert row.pairing_code_created_at is not None
 
 

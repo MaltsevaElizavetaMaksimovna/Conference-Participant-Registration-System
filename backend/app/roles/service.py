@@ -28,6 +28,10 @@ from app.core.errors import AppError
 from app.core.permissions import PERMISSION_TITLES, Permission
 from app.core.security import hash_password
 from app.models.base import utcnow
+from app.models.imports import ImportBatch
+from app.models.pairing import TerminalPairing
+from app.models.participant import BadgeToken, ChangeLog, EventLog, Participant
+from app.models.printing import PrintJob
 from app.models.staff import Role, RolePermission, StaffSession, StaffUser
 from app.roles.schemas import (
     PermissionCode,
@@ -97,6 +101,21 @@ def permissions_catalog() -> list[PermissionOut]:
     ]
 
 
+def ensure_can_grant(actor_permissions: frozenset[Permission] | None, requested: set[str]) -> None:
+    """Нельзя выдать право, которого нет у самого действующего сотрудника."""
+    if actor_permissions is None:
+        return
+    allowed = {str(p) for p in actor_permissions}
+    missing = sorted(requested - allowed)
+    if missing:
+        raise AppError(
+            "forbidden",
+            "Недостаточно прав: нельзя выдать права, которых нет у вас",
+            403,
+            {"missing": missing},
+        )
+
+
 # --------------------------------------------------------------------------- роли
 
 
@@ -160,8 +179,14 @@ async def _ensure_role_name_free(
         raise AppError("role_name_taken", f"Роль «{name}» уже существует", 409)
 
 
-async def create_role(session: AsyncSession, body: RoleIn) -> RoleOut:
+async def create_role(
+    session: AsyncSession,
+    body: RoleIn,
+    *,
+    actor_permissions: frozenset[Permission] | None = None,
+) -> RoleOut:
     await lock_staff_admin(session)
+    ensure_can_grant(actor_permissions, {str(c) for c in body.permissions})
     await _ensure_role_name_free(session, body.name, except_id=None)
     role = Role(name=body.name, is_system=False)
     session.add(role)
@@ -175,7 +200,14 @@ async def create_role(session: AsyncSession, body: RoleIn) -> RoleOut:
     return await _role_out(session, role)
 
 
-async def update_role(session: AsyncSession, role_id: int, body: RoleIn) -> RoleOut:
+async def update_role(
+    session: AsyncSession,
+    role_id: int,
+    body: RoleIn,
+    *,
+    revoke_sessions: bool = False,
+    actor_permissions: frozenset[Permission] | None = None,
+) -> RoleOut:
     await lock_staff_admin(session)
     role = await session.get(Role, role_id, populate_existing=True)
     if role is None:
@@ -185,6 +217,7 @@ async def update_role(session: AsyncSession, role_id: int, body: RoleIn) -> Role
 
     old = set(await role_permissions(session, role_id))
     new = {str(c) for c in body.permissions}
+    ensure_can_grant(actor_permissions, new - old)
     role.name = body.name
     if old - new:
         await session.execute(
@@ -200,6 +233,12 @@ async def update_role(session: AsyncSession, role_id: int, body: RoleIn) -> Role
     await session.flush()
     if str(Permission.USERS_MANAGE) in old - new:
         await ensure_admin_remains(session)
+    if revoke_sessions:
+        user_ids = list(
+            await session.scalars(select(StaffUser.id).where(StaffUser.role_id == role_id))
+        )
+        for user_id in user_ids:
+            await revoke_user_sessions(session, user_id)
     await session.commit()
     return await _role_out(session, role)
 
@@ -278,9 +317,15 @@ async def _require_role(session: AsyncSession, role_id: int) -> Role:
     return role
 
 
-async def create_user(session: AsyncSession, body: UserCreateIn) -> UserOut:
+async def create_user(
+    session: AsyncSession,
+    body: UserCreateIn,
+    *,
+    actor_permissions: frozenset[Permission] | None = None,
+) -> UserOut:
     await lock_staff_admin(session)
     role = await _require_role(session, body.role_id)
+    ensure_can_grant(actor_permissions, set(await role_permissions(session, role.id)))
     if (
         await session.scalar(
             select(StaffUser.id).where(func.lower(StaffUser.login) == func.lower(body.login))
@@ -316,11 +361,20 @@ async def revoke_user_sessions(
 
 
 async def update_user(
-    session: AsyncSession, user_id: int, body: UserUpdateIn, *, keep_session_id: str | None
+    session: AsyncSession,
+    user_id: int,
+    body: UserUpdateIn,
+    *,
+    keep_session_id: str | None,
+    revoke_sessions: bool = False,
+    actor_permissions: frozenset[Permission] | None = None,
 ) -> UserOut:
     await lock_staff_admin(session)
     user, role = await _load_user(session, user_id)
     role_changed = body.role_id is not None and body.role_id != user.role_id
+    if role_changed:
+        candidate_role = await _require_role(session, body.role_id or 0)
+        ensure_can_grant(actor_permissions, set(await role_permissions(session, candidate_role.id)))
     if body.full_name is not None:
         user.full_name = body.full_name
     if body.role_id is not None and role_changed:
@@ -333,6 +387,8 @@ async def update_user(
     await session.flush()
     if role_changed:
         await ensure_admin_remains(session)
+        if revoke_sessions:
+            await revoke_user_sessions(session, user_id, keep_session_id=keep_session_id)
     await session.commit()
     return _user_out(user, role)
 
@@ -349,3 +405,53 @@ async def set_blocked(session: AsyncSession, user_id: int, *, blocked: bool) -> 
             await ensure_admin_remains(session)
     await session.commit()
     return _user_out(user, role)
+
+
+async def delete_user(session: AsyncSession, user_id: int, *, actor_user_id: int) -> None:
+    """Удалить сотрудника: сессии и ссылки в истории обнуляются, себя удалить нельзя.
+
+    Записи журналов и заданий сохраняются для аудита, но без ссылки на удалённого
+    сотрудника. Нельзя удалить собственную учётную запись и остаться без администратора.
+    """
+    await lock_staff_admin(session)
+    if user_id == actor_user_id:
+        await session.rollback()
+        raise AppError("cannot_delete_self", "Нельзя удалить собственную учётную запись", 409)
+    user = await session.get(StaffUser, user_id, with_for_update=True)
+    if user is None:
+        await session.rollback()
+        raise _user_not_found()
+
+    await session.execute(
+        update(BadgeToken).where(BadgeToken.revoked_by == user_id).values(revoked_by=None)
+    )
+    await session.execute(
+        update(ChangeLog).where(ChangeLog.user_id == user_id).values(user_id=None)
+    )
+    await session.execute(update(EventLog).where(EventLog.user_id == user_id).values(user_id=None))
+    await session.execute(
+        update(ImportBatch).where(ImportBatch.user_id == user_id).values(user_id=None)
+    )
+    await session.execute(
+        update(Participant)
+        .where(Participant.foreign_code_by == user_id)
+        .values(foreign_code_by=None)
+    )
+    await session.execute(
+        update(Participant).where(Participant.reg_user_id == user_id).values(reg_user_id=None)
+    )
+    await session.execute(
+        update(PrintJob)
+        .where(PrintJob.created_by_user_id == user_id)
+        .values(created_by_user_id=None)
+    )
+    await session.execute(
+        update(TerminalPairing)
+        .where(TerminalPairing.approved_by_user_id == user_id)
+        .values(approved_by_user_id=None)
+    )
+    await session.execute(delete(StaffSession).where(StaffSession.user_id == user_id))
+    await session.execute(delete(StaffUser).where(StaffUser.id == user_id))
+    await session.flush()
+    await ensure_admin_remains(session)
+    await session.commit()

@@ -1,6 +1,6 @@
 """Роли, разрешения и учётные записи сотрудников (AD-03, AD-04)."""
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import Limit, Offset, Page, err
@@ -48,8 +48,19 @@ async def roles_list(
     dependencies=staff("users.manage", write=True),
     responses=err(401, 403, (409, "`role_name_taken`: роль с таким названием уже есть"), 422),
 )
-async def roles_create(body: RoleIn, session: AsyncSession = Depends(get_session)) -> RoleOut:
-    return await service.create_role(session, body)
+async def roles_create(
+    body: RoleIn,
+    request: Request,
+    current: CurrentStaff = Depends(get_current_staff),
+    session: AsyncSession = Depends(get_session),
+) -> RoleOut:
+    return await service.create_role(
+        session,
+        body,
+        actor_permissions=(
+            current.permissions if request.app.state.settings.restrict_role_grants else None
+        ),
+    )
 
 
 @roles_router.put(
@@ -76,9 +87,21 @@ async def roles_create(body: RoleIn, session: AsyncSession = Depends(get_session
     ),
 )
 async def roles_update(
-    role_id: int, body: RoleIn, session: AsyncSession = Depends(get_session)
+    role_id: int,
+    body: RoleIn,
+    request: Request,
+    current: CurrentStaff = Depends(get_current_staff),
+    session: AsyncSession = Depends(get_session),
 ) -> RoleOut:
-    return await service.update_role(session, role_id, body)
+    return await service.update_role(
+        session,
+        role_id,
+        body,
+        revoke_sessions=request.app.state.settings.revoke_sessions_on_role_change,
+        actor_permissions=(
+            current.permissions if request.app.state.settings.restrict_role_grants else None
+        ),
+    )
 
 
 @roles_router.delete(
@@ -151,8 +174,19 @@ async def users_list(
         (409, "`login_taken`: логин уже занят"),
     ),
 )
-async def users_create(body: UserCreateIn, session: AsyncSession = Depends(get_session)) -> UserOut:
-    return await service.create_user(session, body)
+async def users_create(
+    body: UserCreateIn,
+    request: Request,
+    current: CurrentStaff = Depends(get_current_staff),
+    session: AsyncSession = Depends(get_session),
+) -> UserOut:
+    return await service.create_user(
+        session,
+        body,
+        actor_permissions=(
+            current.permissions if request.app.state.settings.restrict_role_grants else None
+        ),
+    )
 
 
 @users_router.put(
@@ -178,10 +212,20 @@ async def users_create(body: UserCreateIn, session: AsyncSession = Depends(get_s
 async def users_update(
     user_id: int,
     body: UserUpdateIn,
+    request: Request,
     current: CurrentStaff = Depends(get_current_staff),
     session: AsyncSession = Depends(get_session),
 ) -> UserOut:
-    return await service.update_user(session, user_id, body, keep_session_id=current.session_id)
+    return await service.update_user(
+        session,
+        user_id,
+        body,
+        keep_session_id=current.session_id,
+        revoke_sessions=request.app.state.settings.revoke_sessions_on_role_change,
+        actor_permissions=(
+            current.permissions if request.app.state.settings.restrict_role_grants else None
+        ),
+    )
 
 
 @users_router.post(
@@ -217,6 +261,34 @@ async def users_block(user_id: int, session: AsyncSession = Depends(get_session)
 )
 async def users_unblock(user_id: int, session: AsyncSession = Depends(get_session)) -> UserOut:
     return await service.set_blocked(session, user_id, blocked=False)
+
+
+@users_router.delete(
+    "/{user_id}",
+    operation_id="users_delete",
+    summary="Удалить сотрудника",
+    description=(
+        "Разрешение: `users.manage`. Нельзя удалить собственную учётную запись "
+        "(`409 cannot_delete_self`) и оставить систему без администратора "
+        "(`409 last_admin_permission`). Сессии сотрудника завершаются; ссылки в истории "
+        "сохраняются и обнуляются."
+    ),
+    status_code=204,
+    response_class=Response,
+    dependencies=staff("users.manage", write=True),
+    responses=err(
+        401,
+        403,
+        (404, "`user_not_found`: сотрудника нет"),
+        (409, "`cannot_delete_self`: собственная учётная запись; `last_admin_permission`"),
+    ),
+)
+async def users_delete(
+    user_id: int,
+    current: CurrentStaff = Depends(get_current_staff),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    await service.delete_user(session, user_id, actor_user_id=current.user_id)
 
 
 router = APIRouter()

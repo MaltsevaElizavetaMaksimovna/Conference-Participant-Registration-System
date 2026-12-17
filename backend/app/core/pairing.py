@@ -1,6 +1,7 @@
 """Коды подключения устройств: короткий код для человека, в БД — только хеш."""
 
 import hashlib
+import hmac
 import secrets
 
 # Без похожих символов: 0/O, 1/I/L, 5/S, 8/B
@@ -18,7 +19,15 @@ def normalize_pairing_code(raw: str) -> str:
     return "".join(ch for ch in raw.upper() if ch.isalnum())
 
 
-def hash_pairing_code(code: str) -> str:
+def hash_pairing_code(code: str, secret_key: str | None = None) -> str:
+    """Хеш кода; с ключом — HMAC, чтобы утечка БД не давала офлайн-перебор.
+
+    Без ключа остаётся legacy SHA-256: так читаются коды, выданные до обновления.
+    """
+    if secret_key:
+        return hmac.new(
+            secret_key.encode("utf-8"), code.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
     return hashlib.sha256(code.encode("utf-8")).hexdigest()
 
 

@@ -139,9 +139,36 @@ async def admin_printers_token(printer_id: int, session: Session) -> PrinterToke
     dependencies=staff(_ADMIN, write=True),
     responses=err(401, 403, (404, "`printer_not_found`: принтера нет")),
 )
-async def admin_printers_pairing_code(printer_id: int, session: Session) -> PrinterPairingCodeOut:
-    code, expires_at = await pairing.issue_printer_code(session, printer_id)
+async def admin_printers_pairing_code(
+    printer_id: int, request: Request, session: Session
+) -> PrinterPairingCodeOut:
+    code, expires_at = await pairing.issue_printer_code(
+        session, printer_id, request.app.state.settings.secret_key
+    )
     return PrinterPairingCodeOut(code=code, expires_at=expires_at)
+
+
+@admin_router.delete(
+    "/{printer_id}",
+    operation_id="admin_printers_delete",
+    summary="Удалить принтер",
+    description=(
+        "Разрешение: `devices.manage`. Терминалы, сотрудники и заявки отвязываются от "
+        "принтера. Если у принтера есть задания печати, удалить его нельзя "
+        "(`409 printer_in_use`): история печати должна сохраниться."
+    ),
+    status_code=204,
+    response_class=Response,
+    dependencies=staff(_ADMIN, write=True),
+    responses=err(
+        401,
+        403,
+        (404, "`printer_not_found`: принтера нет"),
+        (409, "`printer_in_use`: у принтера есть задания печати"),
+    ),
+)
+async def admin_printers_delete(printer_id: int, session: Session) -> None:
+    await service.delete_printer(session, printer_id)
 
 
 @agent_router.get(

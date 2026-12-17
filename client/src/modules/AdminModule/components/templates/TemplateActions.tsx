@@ -75,7 +75,7 @@ export function TemplateActions({template, targets, blocked, bound, onCopy, onRe
             
             <form className="template_actions" key={template.version} onSubmit={handleResize}>
                 <label>
-                    Новая ширина, мм
+                    Ширина наклейки, мм
                     <input 
                         className="input" 
                         name="width" 
@@ -89,7 +89,7 @@ export function TemplateActions({template, targets, blocked, bound, onCopy, onRe
                     />
                 </label>
                 <label>
-                    Новая высота, мм
+                    Высота наклейки, мм
                     <input 
                         className="input" 
                         name="height" 

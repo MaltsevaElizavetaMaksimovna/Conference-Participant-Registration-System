@@ -625,6 +625,10 @@ h2 {
 }
 
 .icon_btn_link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
     transition: all 0.15s;
     color: inherit;
 }
@@ -1540,9 +1544,42 @@ h2 {
     max-width: 100%;
     max-height: 50vh;
     object-fit: contain;
-    border: 1px solid var(--tpu-border);
+    border: 2px solid #9CA3AF;
     border-radius: 8px;
     background: var(--tpu-gray-bg);
+}
+
+.template_heading {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 20px 24px;
+    border: 1px solid var(--tpu-border);
+    border-radius: 12px;
+    background: var(--tpu-white);
+}
+
+.template_heading h1 {
+    margin: 0;
+}
+
+.template_conference_title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--tpu-dark);
+}
+
+.template_conference_meta {
+    margin-top: 2px;
+    font-size: 14px;
+    color: var(--tpu-gray-text);
+}
+
+.template_editor > .template_hint,
+.template_fields .template_hint {
+    margin: 0 0 12px;
+    font-size: 14px;
+    color: var(--tpu-gray-text);
 }
 
 .template_error {
