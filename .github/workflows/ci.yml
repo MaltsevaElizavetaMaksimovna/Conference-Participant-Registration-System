@@ -103,7 +103,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       POSTGRES_PASSWORD: deploy_ci_only_password
-      RS_SECRET_KEY: deploy_ci_only_secret
+      RS_SECRET_KEY: regsys-ci-only-secret-key-0123456789abcdef
       RS_PUBLIC_HOST: regsys-ci.example.test
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -131,7 +131,7 @@ jobs:
       COMPOSE_FILE: docker-compose.prod.yml:docker-compose.backup-mirror.yml
       COMPOSE_PROJECT_NAME: regsys-backup-ci
       POSTGRES_PASSWORD: regsys_backup_compose_ci_only
-      RS_SECRET_KEY: regsys-backup-compose-ci-only
+      RS_SECRET_KEY: regsys-ci-only-secret-key-0123456789abcdef
       RS_PUBLIC_HOST: regsys-backup-ci.localhost
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

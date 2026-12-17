@@ -61,7 +61,7 @@ jobs:
           MIGRATION_FROM: ${{ inputs.migration_from }}
           MIGRATION_TO: ${{ inputs.migration_to }}
           POSTGRES_PASSWORD: release-build-only
-          RS_SECRET_KEY: release-build-only
+          RS_SECRET_KEY: regsys-ci-only-secret-key-0123456789abcdef
           RS_PUBLIC_HOST: release.example.test
         run: |
           images=()
