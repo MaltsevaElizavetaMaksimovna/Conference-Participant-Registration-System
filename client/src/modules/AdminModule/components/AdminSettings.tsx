@@ -7,11 +7,9 @@ import {
     fetchPrinters,
     fetchUsers,
     fetchRoles,
-    issueTerminalToken,
     blockUser,
     unblockUser,
     deleteRole,
-    clearLastToken,
     fetchPairings,
     rejectPairing,
     issueConferenceCode,
@@ -27,7 +25,6 @@ import { CreateTerminalModal } from "~/modules/AdminModule/components/modals/Cre
 import { CreatePrinterModal } from "~/modules/AdminModule/components/modals/CreatePrinterModal";
 import { CreateUserModal } from "~/modules/AdminModule/components/modals/CreateUserModal";
 import { RoleModal } from "~/modules/AdminModule/components/modals/RoleModal";
-import { TerminalTokenModal } from "~/modules/AdminModule/components/modals/TerminalTokenModal";
 import { PairingCodeModal } from "~/modules/AdminModule/components/modals/PairingCodeModal";
 import { PairingApproveModal } from "~/modules/AdminModule/components/modals/PairingApproveModal";
 
@@ -69,7 +66,7 @@ export const AdminSettings = () => {
     const { list: conferences } = useAppSelector(state => state.conferenceReducer);
     const currentId = useAppSelector(state => state.conferenceReducer.currentId);
     const {
-        terminals, printers, users, roles, lastIssuedToken,
+        terminals, printers, users, roles,
         pairings, pairingsStatus, pairingsError, conferenceCode, error: settingsError,
     } = useAppSelector(state => state.settingsReducer);
 
@@ -122,16 +119,6 @@ export const AdminSettings = () => {
     const handleActivateConference = (id: number) => {
         if (window.confirm('Сделать эту конференцию активной? Терминалы переключатся на неё.')) {
             dispatch(activateConference(id));
-        }
-    };
-
-    const handleIssueToken = async (id: number) => {
-        if (window.confirm('Выдать новый токен? Предыдущий перестанет работать.')) {
-            try {
-                await dispatch(issueTerminalToken(id)).unwrap();
-            } catch (e) {
-                alert('Ошибка при выдаче токена');
-            }
         }
     };
 
@@ -192,10 +179,6 @@ export const AdminSettings = () => {
     const openRoleModal = (role: RoleOut | null = null) => {
         setEditingRole(role);
         setIsRoleModalOpen(true);
-    };
-
-    const closeTokenModal = () => {
-        dispatch(clearLastToken());
     };
 
     if (templateConferenceId !== null) {
@@ -366,9 +349,6 @@ export const AdminSettings = () => {
                                             <td>
                                                 <div className="actions_cell">
                                                     <button className="icon_btn" onClick={() => setTerminalModal(t)}>Изменить</button>
-                                                    <button className="icon_btn icon_btn_primary" onClick={() => handleIssueToken(t.id)}>
-                                                        Выдать токен
-                                                    </button>
                                                     <button
                                                         className="icon_btn icon_btn_danger"
                                                         onClick={() => handleDeleteTerminal(t)}
@@ -581,7 +561,6 @@ export const AdminSettings = () => {
                 <CreateUserModal user={userModal ?? undefined} onClose={() => setUserModal(undefined)} />
             )}
             {isRoleModalOpen && <RoleModal role={editingRole} onClose={() => setIsRoleModalOpen(false)} />}
-            {lastIssuedToken && <TerminalTokenModal token={lastIssuedToken} onClose={closeTokenModal} />}
             {pairingModal && (
                 <PairingApproveModal
                     pairing={pairingModal}

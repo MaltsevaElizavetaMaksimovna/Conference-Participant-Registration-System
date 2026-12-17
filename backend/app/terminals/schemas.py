@@ -136,7 +136,10 @@ class TerminalIn(BaseModel):
     )
     conference_id: int | None = Field(
         default=None,
-        description="Конференция, которую обслуживает терминал; null — legacy-привязка к активной",
+        description=(
+            "Конференция, которую обслуживает терминал; null — терминал ни к какой "
+            "конференции не привязан (ping вернёт conference=null)"
+        ),
     )
     printer_id: int | None = Field(
         default=None,

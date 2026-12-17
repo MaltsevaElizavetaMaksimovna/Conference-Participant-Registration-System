@@ -353,9 +353,14 @@ async def test_ping_without_conference(admin_client: httpx.AsyncClient, devices:
     assert (ping.settings.idle_timeout_s, ping.settings.result_screen_s) == (60, 10)
 
 
-async def test_ping_shows_active_conference(
+async def test_ping_does_not_fallback_to_active_conference(
     admin_client: httpx.AsyncClient, db: AsyncSession, devices: Devices
 ) -> None:
+    """Непривязанный терминал не должен получать активную конференцию по умолчанию.
+
+    Иначе отвязка (conference_id = null) не работает: терминал продолжает показывать
+    чужую конференцию и принимать её участников.
+    """
     _, token = await devices.terminal()
     old = Conference(
         title="Прошлая",
@@ -367,9 +372,37 @@ async def test_ping_shows_active_conference(
     db.add(old)
     await _active_conference(db, "double")
     ping = await _ping(admin_client, token)
+    assert ping.conference is None
+
+
+async def test_ping_returns_own_conference(
+    admin_client: httpx.AsyncClient, db: AsyncSession, devices: Devices
+) -> None:
+    conference = await _active_conference(db, "double")
+    _, token = await devices.terminal(conference=conference)
+    ping = await _ping(admin_client, token)
     assert ping.conference is not None
+    assert ping.conference.id == conference.id
     assert ping.conference.title == "Конференция «Инновации-2026»"
     assert ping.conference.badge_type == "double"
+
+
+async def test_detaching_terminal_from_conference_clears_ping(
+    admin_client: httpx.AsyncClient, db: AsyncSession, devices: Devices
+) -> None:
+    """PUT с conference_id=null отвязывает терминал, и ping сразу возвращает conference=null."""
+    conference = await _active_conference(db, "double")
+    terminal, token = await devices.terminal(conference=conference)
+    assert (await _ping(admin_client, token)).conference is not None
+
+    r = await admin_client.put(
+        f"/api/admin/terminals/{terminal.id}",
+        headers=CSRF,
+        json={"name": terminal.name, "conference_id": None},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["conference_id"] is None
+    assert (await _ping(admin_client, token)).conference is None
 
 
 @pytest.mark.parametrize(

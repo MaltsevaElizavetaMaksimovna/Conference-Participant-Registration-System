@@ -4,13 +4,16 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, cast
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import PrinterOut, PrinterStatus
 from app.core.errors import AppError
-from app.models.device import Printer
+from app.models.device import Printer, Terminal
+from app.models.pairing import TerminalPairing
+from app.models.printing import PrintJob
+from app.models.staff import StaffUser
 from app.printing.schemas import PrinterAdminOut, PrinterIn, PrinterTokenOut
 from app.terminals.tokens import AGENT_PREFIX, generate_token, hash_token
 
@@ -106,6 +109,55 @@ async def update_printer(
         await session.rollback()
         raise _name_taken() from None
     return printer_admin_out(printer)
+
+
+async def delete_printer(session: AsyncSession, printer_id: int) -> None:
+    """Удалить принтер, отвязав его от терминалов и сотрудников.
+
+    История печати хранит `printer_id` обязательным: если у принтера есть задания,
+    удалять его нельзя, иначе потеряется/осиротеет история печати.
+    """
+    printer = await session.get(Printer, printer_id, with_for_update=True)
+    if printer is None:
+        raise _printer_not_found()
+    jobs_count = (
+        await session.scalar(
+            select(func.count()).select_from(PrintJob).where(PrintJob.printer_id == printer_id)
+        )
+        or 0
+    )
+    if jobs_count:
+        await session.rollback()
+        raise AppError(
+            "printer_in_use",
+            "К принтеру привязаны задания печати — удалить его нельзя. "
+            "Можно отвязать принтер от терминала и оставить в архиве",
+            409,
+            {"print_jobs_count": jobs_count},
+        )
+    await session.execute(
+        update(Terminal).where(Terminal.printer_id == printer_id).values(printer_id=None)
+    )
+    await session.execute(
+        update(StaffUser)
+        .where(StaffUser.panel_printer_id == printer_id)
+        .values(panel_printer_id=None)
+    )
+    await session.execute(
+        update(TerminalPairing)
+        .where(TerminalPairing.printer_id == printer_id)
+        .values(printer_id=None)
+    )
+    await session.execute(delete(Printer).where(Printer.id == printer_id))
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise AppError(
+            "printer_in_use",
+            "К принтеру привязаны данные — удалить его нельзя",
+            409,
+        ) from None
 
 
 async def issue_agent_token(session: AsyncSession, printer_id: int) -> PrinterTokenOut:

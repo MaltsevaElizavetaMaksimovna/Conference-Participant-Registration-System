@@ -263,6 +263,34 @@ async def users_unblock(user_id: int, session: AsyncSession = Depends(get_sessio
     return await service.set_blocked(session, user_id, blocked=False)
 
 
+@users_router.delete(
+    "/{user_id}",
+    operation_id="users_delete",
+    summary="Удалить сотрудника",
+    description=(
+        "Разрешение: `users.manage`. Нельзя удалить собственную учётную запись "
+        "(`409 cannot_delete_self`) и оставить систему без администратора "
+        "(`409 last_admin_permission`). Сессии сотрудника завершаются; ссылки в истории "
+        "сохраняются и обнуляются."
+    ),
+    status_code=204,
+    response_class=Response,
+    dependencies=staff("users.manage", write=True),
+    responses=err(
+        401,
+        403,
+        (404, "`user_not_found`: сотрудника нет"),
+        (409, "`cannot_delete_self`: собственная учётная запись; `last_admin_permission`"),
+    ),
+)
+async def users_delete(
+    user_id: int,
+    current: CurrentStaff = Depends(get_current_staff),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    await service.delete_user(session, user_id, actor_user_id=current.user_id)
+
+
 router = APIRouter()
 router.include_router(roles_router)
 router.include_router(permissions_router)

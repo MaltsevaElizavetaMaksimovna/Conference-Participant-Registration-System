@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +11,9 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.conference import Conference
 from app.models.device import Printer, Terminal
+from app.models.pairing import TerminalPairing
+from app.models.participant import EventLog, Participant
+from app.models.printing import PrintJob
 from app.terminals.deps import CurrentTerminal
 from app.terminals.schemas import (
     PingConference,
@@ -142,6 +145,52 @@ async def update_terminal(session: AsyncSession, terminal_id: int, body: Termina
     return terminal_out(terminal, printer, title)
 
 
+async def delete_terminal(session: AsyncSession, terminal_id: int) -> None:
+    """Удалить отключённый терминал, сохранив историю (ссылки на него обнуляются).
+
+    Включённый терминал удалять нельзя: его сначала отключают, чтобы он перестал
+    принимать сканы и не остался с действующим токеном.
+    """
+    terminal = await session.get(Terminal, terminal_id, with_for_update=True)
+    if terminal is None:
+        raise _terminal_not_found()
+    if terminal.is_enabled:
+        await session.rollback()
+        raise AppError(
+            "terminal_enabled",
+            "Нельзя удалить включённый терминал. Сначала отключите его",
+            409,
+        )
+    await session.execute(
+        update(Participant)
+        .where(Participant.reg_terminal_id == terminal_id)
+        .values(reg_terminal_id=None)
+    )
+    await session.execute(
+        update(EventLog).where(EventLog.terminal_id == terminal_id).values(terminal_id=None)
+    )
+    await session.execute(
+        update(PrintJob)
+        .where(PrintJob.created_by_terminal_id == terminal_id)
+        .values(created_by_terminal_id=None)
+    )
+    await session.execute(
+        update(TerminalPairing)
+        .where(TerminalPairing.terminal_id == terminal_id)
+        .values(terminal_id=None)
+    )
+    await session.execute(delete(Terminal).where(Terminal.id == terminal_id))
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise AppError(
+            "terminal_in_use",
+            "К терминалу привязаны данные — удалить его нельзя",
+            409,
+        ) from None
+
+
 async def issue_terminal_token(session: AsyncSession, terminal_id: int) -> TerminalTokenOut:
     """Новый токен; прежний перестаёт работать. В БД — только хэш."""
     terminal = await session.get(Terminal, terminal_id)
@@ -157,6 +206,9 @@ async def build_ping(
     session: AsyncSession, terminal: CurrentTerminal, settings: Settings
 ) -> PingOut:
     """Состояние для экрана терминала: своя конференция, принтер на связи или нет."""
+    # Только собственная привязка терминала. Активная конференция — legacy-флаг для
+    # панели; подставлять её сюда нельзя, иначе отвязка (conference_id = null) не работает.
+    conference = None
     if terminal.conference_id is not None:
         conference = (
             await session.execute(
@@ -169,23 +221,8 @@ async def build_ping(
                     Conference.time_to,
                     Conference.venue,
                     Conference.badge_type,
-                ).where(Conference.id == terminal.conference_id)
-            )
-        ).first()
-    else:
-        conference = (
-            await session.execute(
-                select(
-                    Conference.id,
-                    Conference.title,
-                    Conference.date_from,
-                    Conference.date_to,
-                    Conference.time_from,
-                    Conference.time_to,
-                    Conference.venue,
-                    Conference.badge_type,
                 )
-                .where(Conference.is_active)
+                .where(Conference.id == terminal.conference_id)
                 .limit(1)
             )
         ).first()

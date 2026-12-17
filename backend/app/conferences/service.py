@@ -7,7 +7,8 @@
 
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.conferences.schemas import (
@@ -21,8 +22,12 @@ from app.core.enums import TemplateKind
 from app.core.errors import AppError
 from app.core.pairing import generate_pairing_code, hash_pairing_code
 from app.models.base import utcnow
-from app.models.conference import Conference, LabelTemplate
-from app.models.participant import Participant
+from app.models.conference import Conference, ExtraFieldDef, LabelTemplate
+from app.models.device import Terminal
+from app.models.imports import ImportBatch
+from app.models.pairing import TerminalPairing
+from app.models.participant import EventLog, Participant
+from app.models.printing import PrintJob
 
 # Ключ advisory-lock активации (произвольная константа проекта)
 _ACTIVATE_LOCK = 0x52_53_43_46  # "RSCF"
@@ -211,6 +216,68 @@ async def update_conference(
     conf.updated_at = utcnow()
     await session.commit()
     return _out(conf, await _participants_total(session, conference_id))
+
+
+async def delete_conference(session: AsyncSession, conference_id: int) -> None:
+    """Удалить неактивную конференцию без участников вместе с её настройками.
+
+    Конференция с участниками — это рабочие данные и история, её удалять нельзя.
+    Пустую конференцию можно удалить: шаблоны, доп. поля, заявки терминалов и
+    служебные журналы без участников очищаются, а терминалы от неё отвязываются.
+    """
+    conf = await session.get(Conference, conference_id, with_for_update=True)
+    if conf is None:
+        raise conference_not_found()
+    if conf.is_active:
+        await session.rollback()
+        raise AppError(
+            "conference_active",
+            "Нельзя удалить активную конференцию. Сначала сделайте активной другую",
+            409,
+        )
+    participants_count = await _participants_total(session, conference_id)
+    if participants_count:
+        await session.rollback()
+        raise AppError(
+            "conference_in_use",
+            "В конференции есть участники — удалить её нельзя",
+            409,
+            {"participants_count": participants_count},
+        )
+
+    # Всё, что зависит от конференции и не является участниками/их историей.
+    await session.execute(
+        update(Terminal).where(Terminal.conference_id == conference_id).values(conference_id=None)
+    )
+    await session.execute(delete(PrintJob).where(PrintJob.conference_id == conference_id))
+    await session.execute(delete(EventLog).where(EventLog.conference_id == conference_id))
+    await session.execute(delete(ImportBatch).where(ImportBatch.conference_id == conference_id))
+    await session.execute(
+        delete(TerminalPairing).where(TerminalPairing.conference_id == conference_id)
+    )
+    await session.execute(delete(ExtraFieldDef).where(ExtraFieldDef.conference_id == conference_id))
+    # Сначала снимаем циклические ссылки conference -> label_template.
+    await session.execute(
+        update(Conference)
+        .where(Conference.id == conference_id)
+        .values(
+            front_template_id=None,
+            back_template_id=None,
+            changed_template_id=None,
+            changed_back_template_id=None,
+        )
+    )
+    await session.execute(delete(LabelTemplate).where(LabelTemplate.conference_id == conference_id))
+    await session.execute(delete(Conference).where(Conference.id == conference_id))
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise AppError(
+            "conference_in_use",
+            "К конференции привязаны данные — удалить её нельзя",
+            409,
+        ) from None
 
 
 async def activate_conference(session: AsyncSession, conference_id: int) -> ConferenceOut:

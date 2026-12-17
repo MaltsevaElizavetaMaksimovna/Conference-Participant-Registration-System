@@ -28,6 +28,10 @@ from app.core.errors import AppError
 from app.core.permissions import PERMISSION_TITLES, Permission
 from app.core.security import hash_password
 from app.models.base import utcnow
+from app.models.imports import ImportBatch
+from app.models.pairing import TerminalPairing
+from app.models.participant import BadgeToken, ChangeLog, EventLog, Participant
+from app.models.printing import PrintJob
 from app.models.staff import Role, RolePermission, StaffSession, StaffUser
 from app.roles.schemas import (
     PermissionCode,
@@ -401,3 +405,53 @@ async def set_blocked(session: AsyncSession, user_id: int, *, blocked: bool) -> 
             await ensure_admin_remains(session)
     await session.commit()
     return _user_out(user, role)
+
+
+async def delete_user(session: AsyncSession, user_id: int, *, actor_user_id: int) -> None:
+    """Удалить сотрудника: сессии и ссылки в истории обнуляются, себя удалить нельзя.
+
+    Записи журналов и заданий сохраняются для аудита, но без ссылки на удалённого
+    сотрудника. Нельзя удалить собственную учётную запись и остаться без администратора.
+    """
+    await lock_staff_admin(session)
+    if user_id == actor_user_id:
+        await session.rollback()
+        raise AppError("cannot_delete_self", "Нельзя удалить собственную учётную запись", 409)
+    user = await session.get(StaffUser, user_id, with_for_update=True)
+    if user is None:
+        await session.rollback()
+        raise _user_not_found()
+
+    await session.execute(
+        update(BadgeToken).where(BadgeToken.revoked_by == user_id).values(revoked_by=None)
+    )
+    await session.execute(
+        update(ChangeLog).where(ChangeLog.user_id == user_id).values(user_id=None)
+    )
+    await session.execute(update(EventLog).where(EventLog.user_id == user_id).values(user_id=None))
+    await session.execute(
+        update(ImportBatch).where(ImportBatch.user_id == user_id).values(user_id=None)
+    )
+    await session.execute(
+        update(Participant)
+        .where(Participant.foreign_code_by == user_id)
+        .values(foreign_code_by=None)
+    )
+    await session.execute(
+        update(Participant).where(Participant.reg_user_id == user_id).values(reg_user_id=None)
+    )
+    await session.execute(
+        update(PrintJob)
+        .where(PrintJob.created_by_user_id == user_id)
+        .values(created_by_user_id=None)
+    )
+    await session.execute(
+        update(TerminalPairing)
+        .where(TerminalPairing.approved_by_user_id == user_id)
+        .values(approved_by_user_id=None)
+    )
+    await session.execute(delete(StaffSession).where(StaffSession.user_id == user_id))
+    await session.execute(delete(StaffUser).where(StaffUser.id == user_id))
+    await session.flush()
+    await ensure_admin_remains(session)
+    await session.commit()

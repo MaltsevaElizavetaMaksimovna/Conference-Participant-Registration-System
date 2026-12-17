@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import Limit, Offset, Page, err
@@ -308,6 +308,29 @@ async def admin_terminals_update(
 )
 async def admin_terminals_token(terminal_id: int, session: Session) -> TerminalTokenOut:
     return await service.issue_terminal_token(session, terminal_id)
+
+
+@admin_router.delete(
+    "/{terminal_id}",
+    operation_id="admin_terminals_delete",
+    summary="Удалить терминал",
+    description=(
+        "Разрешение: `devices.manage`. Удалить можно только отключённый терминал "
+        "(`enabled=false`); включённый сначала отключают. Ссылки в истории (регистрации, "
+        "задания печати, журнал, заявки) сохраняются и обнуляются."
+    ),
+    status_code=204,
+    response_class=Response,
+    dependencies=staff(_ADMIN, write=True),
+    responses=err(
+        401,
+        403,
+        (404, "`terminal_not_found`: терминала нет"),
+        (409, "`terminal_enabled`: терминал включён, сначала отключите его"),
+    ),
+)
+async def admin_terminals_delete(terminal_id: int, session: Session) -> None:
+    await service.delete_terminal(session, terminal_id)
 
 
 pairing_router = APIRouter(prefix="/pairing", tags=["pairing"])

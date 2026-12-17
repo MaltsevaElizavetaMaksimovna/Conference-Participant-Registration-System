@@ -37,6 +37,7 @@ CONTRACT: set[tuple[str, str]] = {
     ("POST", "/api/admin/conferences"),
     ("GET", "/api/admin/conferences/{}"),
     ("PUT", "/api/admin/conferences/{}"),
+    ("DELETE", "/api/admin/conferences/{}"),
     ("GET", "/api/admin/conferences/{}/signup"),
     ("PUT", "/api/admin/conferences/{}/signup"),
     ("POST", "/api/admin/conferences/{}/activate"),
@@ -65,6 +66,7 @@ CONTRACT: set[tuple[str, str]] = {
     ("GET", "/api/admin/printers"),
     ("POST", "/api/admin/printers"),
     ("PUT", "/api/admin/printers/{}"),
+    ("DELETE", "/api/admin/printers/{}"),
     ("POST", "/api/admin/printers/{}/pairing-code"),
     ("POST", "/api/admin/printers/{}/token"),
     ("GET", "/api/admin/roles"),
@@ -77,10 +79,12 @@ CONTRACT: set[tuple[str, str]] = {
     ("GET", "/api/admin/terminals"),
     ("POST", "/api/admin/terminals"),
     ("PUT", "/api/admin/terminals/{}"),
+    ("DELETE", "/api/admin/terminals/{}"),
     ("POST", "/api/admin/terminals/{}/token"),
     ("GET", "/api/admin/users"),
     ("POST", "/api/admin/users"),
     ("PUT", "/api/admin/users/{}"),
+    ("DELETE", "/api/admin/users/{}"),
     ("POST", "/api/admin/users/{}/block"),
     ("POST", "/api/admin/users/{}/unblock"),
     ("POST", "/api/agent/heartbeat"),
@@ -143,10 +147,12 @@ REAL: set[tuple[str, str]] = {
     ("GET", "/api/admin/terminals"),
     ("POST", "/api/admin/terminals"),
     ("PUT", "/api/admin/terminals/{}"),
+    ("DELETE", "/api/admin/terminals/{}"),
     ("POST", "/api/admin/terminals/{}/token"),
     ("GET", "/api/admin/printers"),
     ("POST", "/api/admin/printers"),
     ("PUT", "/api/admin/printers/{}"),
+    ("DELETE", "/api/admin/printers/{}"),
     ("POST", "/api/admin/printers/{}/token"),
     ("GET", "/api/terminal/ping"),
     ("POST", "/api/terminal/scan"),
@@ -157,6 +163,7 @@ REAL: set[tuple[str, str]] = {
     ("POST", "/api/admin/conferences"),
     ("GET", "/api/admin/conferences/{}"),
     ("PUT", "/api/admin/conferences/{}"),
+    ("DELETE", "/api/admin/conferences/{}"),
     ("POST", "/api/admin/conferences/{}/activate"),
     ("GET", "/api/conferences/active"),
     ("GET", "/api/admin/conferences/{}/imports"),
@@ -264,7 +271,7 @@ async def test_openapi_has_all_contract_paths(client: httpx.AsyncClient) -> None
         "missing": sorted(CONTRACT - set(ops)),
         "extra": sorted(set(ops) - CONTRACT),
     }
-    assert len(CONTRACT) == 85
+    assert len(CONTRACT) == 89
 
 
 async def test_every_operation_is_tagged_and_named(client: httpx.AsyncClient) -> None:
