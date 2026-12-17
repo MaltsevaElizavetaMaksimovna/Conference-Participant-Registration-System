@@ -350,11 +350,6 @@ export const terminalSlice = createSlice({
 
             state.pingFailures = 0
             state.ping = action.payload
-            if (state.pairing.status === 'approved') {
-                state.pairing.status = 'idle';
-                state.pairing.expiresAt = null;
-                state.pairing.message = null;
-            }
         })
 
         builder.addCase(claimTerminalPairing.pending, (state) => {

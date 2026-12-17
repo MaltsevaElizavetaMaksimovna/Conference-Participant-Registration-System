@@ -44,4 +44,8 @@ export default class ConferenceService {
     static async issuePairingCode(id: number): Promise<AxiosResponse<ConferencePairingCodeOut>> {
         return adminApi.post<ConferencePairingCodeOut>(`/admin/conferences/${id}/pairing-code`);
     }
+
+    static async delete(id: number): Promise<AxiosResponse<void>> {
+    return adminApi.delete<void>(`/admin/conferences/${id}`);
+}
 }

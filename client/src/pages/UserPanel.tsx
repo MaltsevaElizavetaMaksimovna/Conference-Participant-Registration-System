@@ -27,41 +27,30 @@ export const UserPanel = () => {
         if (['claiming', 'pending', 'rejected', 'expired', 'error'].includes(pairing.status)) {
             return <PairingStatusFrame />;
         }
-        if (pairing.status === 'approved') {
-            return <LoadingFrame />;
+
+        if (connection === 'online' && ping?.conference) {
+            switch (screen) {
+                case 'idle': return <ScanFrame />;
+                case 'scanning': return <LoadingFrame />;
+                case 'confirm': return <ConfirmFrame />;
+                case 'printing': return <PrintingFrame />;
+                case 'success': return <SuccessFrame />;
+                case 'error': return <ErrorFrame />;
+            }
         }
 
-        switch (connection) {
-            case 'offline':
-                return <OfflineFrame />;
-            case 'disabled':
-                return <DisabledFrame />;
-            case 'unknown':
-                return <LoadingFrame />;
-            case 'unpaired':
-                return <ConnectionFrame />;
-        }
-        if ((connection === 'online' && ping !== null && ping.conference === null)) {
+        if (connection === 'online' && ping && ping.conference === null) {
             return <ConnectionFrame />;
         }
 
-        switch (screen) {
-            case 'idle':
-                return <ScanFrame />;
-            case 'scanning':
-                return <LoadingFrame />;
-            case 'confirm':
-                return <ConfirmFrame />;
-            case 'printing':
-                return <PrintingFrame />;
-            case 'success':
-                return <SuccessFrame />;
-            case 'error':
-                return <ErrorFrame />;
-            default:
-                const exhaustiveCheck: never = screen;
-                return null;
+        switch (connection) {
+            case 'offline': return <OfflineFrame />;
+            case 'disabled': return <DisabledFrame />;
+            case 'unknown': return <LoadingFrame />;
+            case 'unpaired': return <ConnectionFrame />;
         }
+
+        return <LoadingFrame />;
     };
 
     const unbound = connection === 'unpaired' ||
