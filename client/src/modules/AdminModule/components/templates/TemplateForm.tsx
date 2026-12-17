@@ -19,6 +19,14 @@ const typography = [
     ['max_lines', 'Макс. строк', 1, 1],
 ] as const;
 
+const fieldGroupOrder: TemplateFieldOut['group'][] = ['standard', 'english', 'extra', 'special'];
+const fieldGroupTitles: Record<TemplateFieldOut['group'], string> = {
+    standard: 'Основные поля',
+    english: 'Английские поля (EN)',
+    extra: 'Дополнительные поля',
+    special: 'Служебные поля',
+};
+
 function NumberField({ label, value, min, max, step = 0.01, onChange }: {
     label: string; value: number; min: number; max?: number; step?: number;
     onChange: (value: number) => void;
@@ -58,6 +66,13 @@ export function TemplateForm({ initialData, fields, busy, bound, isDirty, onDirt
 
     const elements = draft.elements ?? [];
     const participantFields = fields.filter(field => field.key !== 'text' && field.key !== 'qr');
+    const groupedFields = fieldGroupOrder
+        .map(group => ({
+            group,
+            title: fieldGroupTitles[group],
+            fields: participantFields.filter(field => field.group === group),
+        }))
+        .filter(item => item.fields.length > 0);
     const defaultField = participantFields.find(field => field.key === 'full_name')?.key ?? participantFields[0]?.key;
 
     const updateDraft = (newDraft: TemplateIn) => {
@@ -124,7 +139,7 @@ export function TemplateForm({ initialData, fields, busy, bound, isDirty, onDirt
                         </select>
                     </label>
                     <NumberField
-                        label="Ширина ленты, мм"
+                        label="Ширина наклейки, мм"
                         value={draft.width_mm}
                         min={0.01}
                         max={200}
@@ -145,6 +160,10 @@ export function TemplateForm({ initialData, fields, busy, bound, isDirty, onDirt
                         onChange={gap_mm => updateDraft({ ...draft, gap_mm })}
                     />
                 </div>
+                <p className="template_hint">
+                    Ширина и высота — размеры наклейки в макете. Если ширина больше высоты,
+                    наклейка горизонтальная: при печати она автоматически поворачивается на 90°.
+                </p>
 
                 {elements.map((element, i) => (
                     <fieldset key={i} className="template_fields">
@@ -181,8 +200,12 @@ export function TemplateForm({ initialData, fields, busy, bound, isDirty, onDirt
                                         {element.field && !participantFields.some(field => field.key === element.field) && (
                                             <option value={element.field}>{element.field}</option>
                                         )}
-                                        {participantFields.map(field => (
-                                            <option key={field.key} value={field.key}>{field.label}</option>
+                                        {groupedFields.map(({ group, title, fields: groupFields }) => (
+                                            <optgroup key={group} label={title}>
+                                                {groupFields.map(field => (
+                                                    <option key={field.key} value={field.key}>{field.label}</option>
+                                                ))}
+                                            </optgroup>
                                         ))}
                                     </select>
                                 </label>

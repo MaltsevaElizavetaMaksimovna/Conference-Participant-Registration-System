@@ -271,9 +271,9 @@ export const AdminSettings = () => {
                                                         Активировать
                                                     </button>
                                                 )}
-                                                <button className='icon_btn'>
-                                                    <Link className="icon_btn_link" to={`?templates=${c.id}`}>Шаблоны</Link>
-                                                </button>
+                                                <Link className="icon_btn icon_btn_link" to={`?templates=${c.id}`}>
+                                                    Шаблоны
+                                                </Link>
                                                 <button className="icon_btn" onClick={() => setSignupConference(c)}>
                                                     Онлайн-запись
                                                 </button>
