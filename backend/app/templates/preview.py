@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.badges.render.data import SAMPLE, LabelData, label_data, profile_url
 from app.badges.render.label import DPI, element_box, render_label, to_png
 from app.badges.render.text_fit import overflows
+from app.badges.service import resolve_photo
 from app.core.config import Settings
 from app.core.enums import BadgeTokenStatus, PrintJobKind, PrintJobStatus
 from app.core.errors import AppError
@@ -51,7 +52,9 @@ async def _preview_data(
     url = SAMPLE.profile_url
     if token and settings.public_base_url:
         url = profile_url(settings.public_base_url, token)
-    return label_data(participant, url)
+    return label_data(
+        participant, url, photo_path=resolve_photo(settings.photo_dir, participant.photo_path)
+    )
 
 
 async def preview_png(

@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Request, Response
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Header, Request, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import err
@@ -12,6 +14,7 @@ from app.signup.schemas import (
     SignupConferenceOut,
     SignupIn,
     SignupOut,
+    SignupPhotoOut,
     SignupSettings,
     SignupSettingsUpdate,
 )
@@ -56,6 +59,46 @@ async def signup_create(
     _limit(state.signup_daily_limiter, str(conference_id))
     response.headers["Cache-Control"] = "no-store"
     return await service.create_signup(session, conference_id, body, state.settings)
+
+
+@router.post(
+    "/public/signup/{conference_id}/photo",
+    tags=["signup"],
+    operation_id="signup_photo",
+    summary="Загрузить фото участника после онлайн-записи",
+    description=(
+        "Секрет заявки передаётся в заголовке `X-Signup-Token` (его возвращает "
+        "`POST /api/public/signup/{conference_id}`). multipart/form-data, поле `file` — JPEG, "
+        "PNG или WebP до `RS_PHOTO_MAX_MB`. Фото привязывается к созданному участнику и "
+        "будет использовано на бейдже, если в шаблоне есть элемент типа `photo`."
+    ),
+    responses=err(
+        _CLOSED,
+        (404, "`signup_not_found`: заявка не найдена"),
+        (413, "`photo_too_large`: файл больше допустимого размера"),
+        (422, "`invalid_photo`: файл не является подходящим изображением"),
+    ),
+)
+async def signup_photo(
+    conference_id: int,
+    request: Request,
+    response: Response,
+    session: AsyncSession = Depends(get_session),
+    file: UploadFile = File(description="Фото: JPEG, PNG или WebP"),
+    x_signup_token: Annotated[str | None, Header(alias="X-Signup-Token")] = None,
+) -> SignupPhotoOut:
+    state = request.app.state
+    settings = state.settings
+    limit = settings.photo_max_mb * 1024 * 1024
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise AppError(
+            "photo_too_large",
+            f"Фото больше {settings.photo_max_mb} МБ. Выберите файл меньшего размера.",
+            413,
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return await service.upload_photo(session, conference_id, x_signup_token, data, settings)
 
 
 @router.get(

@@ -12,6 +12,7 @@ import { fetchConferenceByID } from '~/store/reducers/ConferenceSlice';
 import { TemplateActions } from './TemplateActions';
 import { TemplateForm, templateKinds } from './TemplateForm';
 import { TemplateOutput } from './TemplateOutput';
+import { TemplatePhotocraft } from './TemplatePhotocraft';
 import { formatConference } from '~/utils/formatConference';
 import type { TemplateIn, ResizeIn, TemplateOut, TemplateElement } from '~/models/api';
 
@@ -137,6 +138,11 @@ export function TemplateEditor({ conferenceId }: { conferenceId: number }) {
             });
     };
 
+    const handlePhotocraftApplied = () => {
+        setIsDirty(false);
+        setEditorRevision(value => value + 1);
+    };
+
     const bound = !!(selected && selected.id !== 0 && conference?.[bindingForKind[selected.kind]] === selected.id);
     const blocked = actionStatus === 'loading';
     const conferenceMeta = conference ? formatConference(conference) : '';
@@ -192,6 +198,14 @@ export function TemplateEditor({ conferenceId }: { conferenceId: number }) {
 
             {actionError && <div role="alert" className="template_error">{actionError.message}</div>}
             {notice && <p role="status" className="template_notice">{notice}</p>}
+
+            {selected && selected.id !== 0 && (
+                <TemplatePhotocraft
+                    template={selected}
+                    isDirty={isDirty}
+                    onApplied={handlePhotocraftApplied}
+                />
+            )}
 
             {selected && (
                 <div className="template_columns" key={`editor-${selected.id}`}>

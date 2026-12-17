@@ -2,6 +2,9 @@
 *.png binary
 *.prn binary
 *.xlsx binary
+*.psd binary
+*.wasm binary
+*.part-aa binary
 *.ps1 text eol=crlf
 *.bat text eol=crlf
 *.ttf binary

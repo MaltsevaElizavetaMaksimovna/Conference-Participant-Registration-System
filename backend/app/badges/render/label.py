@@ -7,9 +7,10 @@
 
 import io
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import segno
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 from app.badges.render.data import LabelData
 from app.badges.render.text_fit import FittedText, fit_text
@@ -98,6 +99,21 @@ def _draw_qr(box: Image.Image, url: str) -> None:
                 d.rectangle([px, py, px + module - 1, py + module - 1], fill=BLACK)
 
 
+def _draw_photo(box: Image.Image, photo_path: Path | None) -> None:
+    """Фото вписывается в рамку без искажения (обрезка по центру). Нет файла — пусто."""
+    if photo_path is None:
+        return
+    try:
+        with Image.open(photo_path) as source:
+            img = ImageOps.exif_transpose(source).convert("L")
+        fitted = ImageOps.fit(
+            img, (box.width, box.height), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5)
+        )
+    except (OSError, ValueError):
+        return
+    box.paste(fitted, (0, 0))
+
+
 def element_box(spec: TemplateIn, el: TemplateElement, dpi: int = DPI) -> tuple[int, int, int, int]:
     """Рамка элемента в точках (x, y, ширина, высота), обрезанная по краю наклейки."""
     x, y = dots(el.x_mm, dpi), dots(el.y_mm, dpi)
@@ -118,6 +134,8 @@ def render_label(spec: TemplateIn, data: LabelData, dpi: int = DPI) -> RenderRes
         if el.type == "qr":
             if data.profile_url:
                 _draw_qr(box, data.profile_url)
+        elif el.type == "photo":
+            _draw_photo(box, data.photo_path)
         else:
             text = _element_text(el, data)
             if text and _draw_text(box, el, text, dpi):

@@ -7,6 +7,7 @@ import {
     foreignCode,
     updateParticipant,
     registerParticipantFromDesk,
+    uploadParticipantPhoto,
 } from '~/store/reducers/AdminSlice';
 import type { ChangeEvent } from 'react';
 import { participantFlagLabel } from '~/utils/participantLabels';
@@ -24,6 +25,8 @@ export const ParticipantCardModal = () => {
 
     const [isEditing, setIsEditing] = useState(false);
     const [reprinting, setReprinting] = useState(false);
+    const [photoUploading, setPhotoUploading] = useState(false);
+    const [photoError, setPhotoError] = useState('');
     
     const [formData, setFormData] = useState({
         last_name: '',
@@ -96,6 +99,19 @@ export const ParticipantCardModal = () => {
         }
     };
 
+    const handlePhotoUpload = async (file: File | null) => {
+        if (!file || !participant) return;
+        setPhotoUploading(true);
+        setPhotoError('');
+        try {
+            await dispatch(uploadParticipantPhoto({ id: participant.id, file })).unwrap();
+        } catch (err) {
+            setPhotoError((err as { message?: string })?.message || 'Не удалось загрузить фото');
+        } finally {
+            setPhotoUploading(false);
+        }
+    };
+
     if (!participant) {
         return (
             <div className="add_user_modal_container" onClick={() => dispatch(clearSelected())}>
@@ -128,17 +144,38 @@ export const ParticipantCardModal = () => {
                     {actionError && <p role="alert" className="modal_error">{actionError.message}</p>}
                     
                     <div className="participant_card_header">
-                        {participant.photo_url ? (
-                            <img 
-                                src={participant.photo_url} 
-                                alt="Фото" 
-                                className="participant_card_photo" 
-                            />
-                        ) : (
-                            <div className="participant_card_photo placeholder">
-                                Нет фото
-                            </div>
-                        )}
+                        <div className="participant_photo_column">
+                            {participant.photo_url ? (
+                                <img
+                                    src={participant.photo_url}
+                                    alt="Фото"
+                                    className="participant_card_photo"
+                                />
+                            ) : (
+                                <div className="participant_card_photo placeholder">
+                                    Нет фото
+                                </div>
+                            )}
+                            {actions.can_edit && (
+                                <label className={`btn btn_secondary participant_photo_btn${photoUploading ? ' participant_photo_btn_busy' : ''}`}>
+                                    {photoUploading
+                                        ? 'Загружаем…'
+                                        : participant.photo_url ? 'Заменить фото' : 'Загрузить фото'}
+                                    <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        hidden
+                                        disabled={photoUploading}
+                                        onChange={e => {
+                                            const file = e.target.files?.[0] ?? null;
+                                            e.target.value = '';
+                                            void handlePhotoUpload(file);
+                                        }}
+                                    />
+                                </label>
+                            )}
+                            {photoError && <p role="alert" className="participant_photo_error">{photoError}</p>}
+                        </div>
 
                         <div className="participant_card_info">
                             {isEditing ? (

@@ -3459,6 +3459,8 @@ export interface components {
              * @enum {string}
              */
             mail_status: "pending" | "accepted" | "failed" | "skipped";
+            /** Photo Upload Token */
+            photo_upload_token: string;
         };
         /** SignupSettings */
         SignupSettings: {
@@ -3478,10 +3480,10 @@ export interface components {
         TemplateElement: {
             /**
              * Type
-             * @description `field` — поле участника, `text` — надпись, `qr` — QR
+             * @description `field` — поле участника, `text` — надпись, `qr` — QR, `photo` — фото
              * @enum {string}
              */
-            type: "field" | "text" | "qr";
+            type: "field" | "text" | "qr" | "photo";
             /**
              * Field
              * @description Для type=field: `last_name`, `organization`, … или `extra.<ключ>`

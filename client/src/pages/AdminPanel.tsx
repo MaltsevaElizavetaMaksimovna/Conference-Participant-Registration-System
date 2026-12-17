@@ -77,9 +77,11 @@ export const AdminPanel = () => {
         <>
             <main className="admin_main">
                 <header className="admin_header">
-                    <h1>Участники</h1>
-                    <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--tpu-green)' }}>
-                        Зарегистрировано: {stats?.registered ?? "—"} из {stats?.total ?? "—"}
+                    <div className="admin_header_title">
+                        <h1>Участники</h1>
+                        <div className="admin_header_stats">
+                            Зарегистрировано: {stats?.registered ?? "—"} из {stats?.total ?? "—"}
+                        </div>
                     </div>
                     <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
                         <span style={{ fontSize: '14px', color: 'var(--tpu-gray-text)' }}>

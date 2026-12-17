@@ -210,6 +210,20 @@ export const testPrintTemplate = createAsyncThunk<
     }
 );
 
+export const applyPhotocraft = createAsyncThunk<
+    TemplateSaveOut, { template: TemplateOut; file: File }, { rejectValue: Errors }
+>(
+    'template/applyPhotocraft',
+    async ({ template, file }, { rejectWithValue }) => {
+        try {
+            const response = await TemplateService.applyPhotocraft(template, file);
+            return response.data;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+);
+
 export const bindTemplate = createAsyncThunk<
     void,
     { conferenceId: number; templateId: number; kind: TemplateIn['kind']; isAssign: boolean },
@@ -346,6 +360,21 @@ export const templateSlice = createSlice({
         });
         builder.addCase(testPrintTemplate.rejected, (state, action) => {
             state.testPrintStatus = 'error'; state.testPrintError = action.payload ?? null;
+        });
+
+        builder.addCase(applyPhotocraft.pending, (state) => {
+            state.actionStatus = 'loading'; state.actionError = null; state.notice = null;
+        });
+        builder.addCase(applyPhotocraft.fulfilled, (state, action) => {
+            state.actionStatus = 'success';
+            state.notice = 'Макет из PhotoCraft применён';
+            state.saveResult = action.payload;
+            const idx = state.templates.findIndex(t => t.id === action.payload.id);
+            if (idx !== -1) state.templates[idx] = action.payload;
+            state.selected = action.payload;
+        });
+        builder.addCase(applyPhotocraft.rejected, (state, action) => {
+            state.actionStatus = 'error'; state.actionError = action.payload ?? null;
         });
 
         builder.addCase(deleteTemplate.pending, (state) => {

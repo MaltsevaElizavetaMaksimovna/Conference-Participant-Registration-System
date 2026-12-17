@@ -14,6 +14,7 @@ export interface ConferenceSignupInfo {
 export interface SignupInvitation {
     qr_png_base64: string;
     mail_status: 'pending' | 'accepted' | 'failed' | 'skipped';
+    photo_upload_token: string;
 }
 
 export interface SignupPayload {
@@ -45,6 +46,17 @@ export class PublicService {
 
     static async submitSignup(conferenceId: string, data: SignupPayload) {
         const response = await axios.post<SignupInvitation>(`${BASE_URL}/public/signup/${conferenceId}`, data);
+        return response.data;
+    }
+
+    static async uploadSignupPhoto(conferenceId: string, token: string, file: File) {
+        const body = new FormData();
+        body.append('file', file);
+        const response = await axios.post(
+            `${BASE_URL}/public/signup/${conferenceId}/photo`,
+            body,
+            { headers: { 'X-Signup-Token': token } },
+        );
         return response.data;
     }
 }

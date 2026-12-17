@@ -10,9 +10,10 @@ from app.core.errors import AppError
 from app.models.conference import Conference
 from app.models.participant import Participant
 from app.models.signup import MailStatus, ParticipantSignup
+from app.participants.photo_upload import attach_uploaded_photo
 from app.participants.service import compute_search_norm
 from app.signup.invitation import invitation_png, new_token
-from app.signup.schemas import SignupConferenceOut, SignupIn, SignupOut
+from app.signup.schemas import SignupConferenceOut, SignupIn, SignupOut, SignupPhotoOut
 
 
 def consent_text_for(conference: Conference, settings: Settings) -> str | None:
@@ -104,7 +105,9 @@ async def create_signup(
         raise _duplicate()
 
     await session.commit()
-    return SignupOut(qr_png_base64=_encode_qr(token), mail_status=mail_status)
+    return SignupOut(
+        qr_png_base64=_encode_qr(token), mail_status=mail_status, photo_upload_token=token
+    )
 
 
 async def _retry(
@@ -120,7 +123,36 @@ async def _retry(
         return None
     if existing.request_digest != digest:
         raise _duplicate()
-    return SignupOut(qr_png_base64=_encode_qr(existing.token), mail_status=existing.mail_status)
+    return SignupOut(
+        qr_png_base64=_encode_qr(existing.token),
+        mail_status=existing.mail_status,
+        photo_upload_token=existing.token,
+    )
+
+
+async def upload_photo(
+    session: AsyncSession,
+    conference_id: int,
+    token: str | None,
+    data: bytes,
+    settings: Settings,
+) -> SignupPhotoOut:
+    """Загрузить фото по секрету заявки (он же код приглашения из QR)."""
+    signup = None
+    if token:
+        signup = await session.scalar(
+            select(ParticipantSignup).where(
+                ParticipantSignup.conference_id == conference_id,
+                ParticipantSignup.token == token,
+            )
+        )
+    if signup is None:
+        raise AppError("signup_not_found", "Заявка не найдена", 404)
+    participant = await session.get(Participant, signup.participant_id)
+    if participant is None or participant.conference_id != conference_id:
+        raise AppError("signup_not_found", "Заявка не найдена", 404)
+    await attach_uploaded_photo(session, settings, participant, data)
+    return SignupPhotoOut()
 
 
 def _encode_qr(token: str) -> str:

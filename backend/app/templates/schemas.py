@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from app.imports.columns import MAX_SLUG_LEN
 
 TemplateKind = Literal["front", "back", "changed", "changed_back"]
-ElementType = Literal["field", "text", "qr"]
+ElementType = Literal["field", "text", "qr", "photo"]
 Align = Literal["left", "center", "right"]
 
 # Ключи `elements[].field`; список для фронта отдаёт `GET …/template-fields` (fields.py)
@@ -21,7 +21,9 @@ MAX_ELEMENTS = 50
 
 
 class TemplateElement(BaseModel):
-    type: ElementType = Field(description="`field` — поле участника, `text` — надпись, `qr` — QR")
+    type: ElementType = Field(
+        description="`field` — поле участника, `text` — надпись, `qr` — QR, `photo` — фото"
+    )
     field: str | None = Field(
         default=None,
         description="Для type=field: `last_name`, `organization`, … или `extra.<ключ>`",
@@ -51,6 +53,9 @@ class TemplateElement(BaseModel):
                 raise ValueError(f"Неизвестное поле «{self.field}»")
         if self.type == "text" and not (self.text or "").strip():
             raise ValueError("Введите текст надписи")
+        if self.type == "photo":
+            self.field = None
+            self.text = None
         if self.min_font_size > self.font_size:
             raise ValueError("Минимальный кегль не может быть больше основного")
         return self

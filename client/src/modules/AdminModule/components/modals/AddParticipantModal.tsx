@@ -1,7 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ChangeEvent, SubmitEvent } from 'react';
 import { useAppDispatch } from '~/hooks/redux';
-import { createParticipant, checkDuplicates, fetchParticipants } from '~/store/reducers/AdminSlice';
+import {
+    createParticipant,
+    checkDuplicates,
+    fetchParticipants,
+    registerParticipantFromDesk,
+    uploadParticipantPhoto,
+} from '~/store/reducers/AdminSlice';
 import type { ParticipantShort } from '~/models/api';
 import type { Errors } from '~/models/Errors';
 
@@ -29,6 +35,18 @@ export const AddParticipantModal = ({ onClose }: Props) => {
     const [error, setError] = useState<string | null>(null);
     const [isChecking, setIsChecking] = useState(false);
     const [duplicates, setDuplicates] = useState<ParticipantShort[] | null>(null);
+    const [photoFile, setPhotoFile] = useState<File | null>(null);
+    const [photoPreview, setPhotoPreview] = useState('');
+
+    useEffect(() => {
+        if (!photoFile) {
+            setPhotoPreview('');
+            return;
+        }
+        const url = URL.createObjectURL(photoFile);
+        setPhotoPreview(url);
+        return () => URL.revokeObjectURL(url);
+    }, [photoFile]);
 
     const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
         const { name, value, type, checked } = e.target;
@@ -39,18 +57,44 @@ export const AddParticipantModal = ({ onClose }: Props) => {
     };
 
 const saveParticipant = async () => {
+    let createdId: number | null = null;
     try {
-        await dispatch(createParticipant({
-            ...formData,
-            register: true,
-            with_sticker: formData.with_sticker,
-        })).unwrap();
+        if (photoFile) {
+            // Сначала добавляем участника без регистрации, чтобы фото успело попасть
+            // на первый же напечатанный бейдж.
+            const created = await dispatch(createParticipant({
+                ...formData,
+                register: false,
+                with_sticker: false,
+            })).unwrap();
+            createdId = created.participant.id;
+            await dispatch(uploadParticipantPhoto({ id: createdId, file: photoFile })).unwrap();
+            await dispatch(registerParticipantFromDesk({
+                id: createdId,
+                data: { with_sticker: formData.with_sticker },
+            })).unwrap();
+        } else {
+            await dispatch(createParticipant({
+                ...formData,
+                register: true,
+                with_sticker: formData.with_sticker,
+            })).unwrap();
+        }
         
         void dispatch(fetchParticipants());
         onClose();
     } catch (err) {
         const parsed = err as Errors;
-        setError(parsed.message || 'Ошибка при добавлении');
+        if (createdId !== null) {
+            void dispatch(fetchParticipants());
+            setError(
+                `Участник добавлен в список, но завершить действие не удалось: ${
+                    parsed.message || 'неизвестная ошибка'
+                }. Закройте окно и завершите действие в карточке участника.`
+            );
+        } else {
+            setError(parsed.message || 'Ошибка при добавлении');
+        }
     }
 };
 
@@ -222,6 +266,29 @@ const saveParticipant = async () => {
                         value={formData.organization_en}
                         onChange={handleChange}
                     />
+
+                    <div className="participant_photo_upload">
+                        <label className="participant_photo_upload_label">
+                            <span>Фото участника <small>(необязательно)</small></span>
+                            <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                onChange={e => setPhotoFile(e.target.files?.[0] ?? null)}
+                            />
+                        </label>
+                        {photoPreview && (
+                            <div className="participant_photo_upload_preview">
+                                <img src={photoPreview} alt="Выбранное фото участника" />
+                                <button
+                                    type="button"
+                                    className="icon_btn"
+                                    onClick={() => setPhotoFile(null)}
+                                >
+                                    Убрать фото
+                                </button>
+                            </div>
+                        )}
+                    </div>
 
                     <label className="modal_checkbox">
                         <input 

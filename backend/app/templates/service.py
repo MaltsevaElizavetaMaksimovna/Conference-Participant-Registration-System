@@ -1,5 +1,6 @@
 """Шаблоны наклеек (B2-07, PR-01, PR-04, ER-02): CRUD, копирование, защита от удаления."""
 
+import asyncio
 from decimal import Decimal
 from typing import Any
 
@@ -10,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.conferences.service import conference_not_found
 from app.core.errors import AppError
 from app.models.conference import Conference, LabelTemplate
+from app.templates import photocraft
+from app.templates.fields import list_template_fields
 from app.templates.resize import resize_spec
 from app.templates.schemas import ResizeIn, TemplateElement, TemplateIn, TemplateOut
 from app.templates.validation import check_geometry, edge_warnings
@@ -187,3 +190,24 @@ async def resize_template(
     tpl = await get_template(session, conference_id, template_id)
     new = resize_spec(template_spec(tpl), body.width_mm, body.height_mm)
     return await update_template(session, conference_id, template_id, new)
+
+
+async def photocraft_workbench(
+    session: AsyncSession, conference_id: int, template_id: int
+) -> bytes:
+    """Собрать .ora с макетом наклейки и палитрой свободных полей для PhotoCraft."""
+    tpl = await get_template(session, conference_id, template_id)
+    spec = template_spec(tpl)
+    fields = await list_template_fields(session, conference_id)
+    return await asyncio.to_thread(photocraft.build_workbench, spec, fields)
+
+
+async def apply_photocraft(
+    session: AsyncSession, conference_id: int, template_id: int, data: bytes
+) -> LabelTemplate:
+    """Применить PSD из PhotoCraft: геометрия/стили слоёв → новое содержимое шаблона."""
+    tpl = await get_template(session, conference_id, template_id)
+    spec = template_spec(tpl)
+    fields = await list_template_fields(session, conference_id)
+    new_spec = await asyncio.to_thread(photocraft.import_workbench, data, spec, fields)
+    return await update_template(session, conference_id, template_id, new_spec)

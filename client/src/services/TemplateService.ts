@@ -111,4 +111,32 @@ export class TemplateService {
             input
         );
     }
+
+    static async downloadPhotocraft(
+        template: TemplateOut
+    ): Promise<{ blob: Blob; filename: string }> {
+        const response = await adminApi.get<Blob>(
+            `${TemplateService.getTemplatePath(template.conference_id, template.id)}/photocraft`,
+            { responseType: 'blob', headers: { Accept: '*/*' }, timeout: 60_000 }
+        );
+        const disposition = String(response.headers['content-disposition'] ?? '');
+        const match = /filename="?([^";]+)"?/i.exec(disposition);
+        return {
+            blob: response.data,
+            filename: match?.[1] || `regsys-template-${template.id}.ora`,
+        };
+    }
+
+    static async applyPhotocraft(
+        template: TemplateOut,
+        file: File
+    ): Promise<AxiosResponse<TemplateSaveOut>> {
+        const body = new FormData();
+        body.append('file', file);
+        return adminApi.post<TemplateSaveOut>(
+            `${TemplateService.getTemplatePath(template.conference_id, template.id)}/photocraft`,
+            body,
+            { timeout: 120_000 }
+        );
+    }
 }

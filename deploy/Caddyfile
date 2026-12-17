@@ -38,9 +38,15 @@ https://{$RS_PUBLIC_HOST} {
 		path /api/public/signup/*
 	}
 	@api path /api /api/* /health
+	@photocraft_wasm path /photocraft/*.wasm
+	@photocraft_immutable path /photocraft/app/photocraft-web-*.part-aa /photocraft/photocraft-web-boot-* /photocraft/snippets/* /photocraft/app/snippets/*
+	@photocraft_revalidate path /photocraft/ /photocraft/index.html /photocraft/photocraft-boot.js /photocraft/app/parts.txt /photocraft/app/photocraft-web.js
 
 	# Профиль и токен сессии не должны попадать в кэш браузера/прокси
 	header @auth Cache-Control "no-store"
+	header @photocraft_wasm Content-Type "application/wasm"
+	header @photocraft_immutable Cache-Control "public, max-age=31536000, immutable"
+	header @photocraft_revalidate Cache-Control "no-cache"
 
 	handle @auth_post {
 		request_body {
@@ -51,7 +57,9 @@ https://{$RS_PUBLIC_HOST} {
 
 	handle @signup_post {
 		request_body {
-			max_size 16KiB
+			# JSON-заявка маленькая, но по тому же пути идёт загрузка фото участника
+			# (multipart, ограничение размера проверяет API по RS_PHOTO_MAX_MB).
+			max_size 12MiB
 		}
 		reverse_proxy api:8000
 	}
@@ -64,6 +72,13 @@ https://{$RS_PUBLIC_HOST} {
 	}
 
 	root * /srv/regsys
+
+	redir /photocraft /photocraft/ 308
+
+	# Статика PhotoCraft: без encode (части .part-aa уже gzip) и без SPA-fallback.
+	handle /photocraft/* {
+		file_server
+	}
 
 	handle /assets/* {
 		encode zstd gzip

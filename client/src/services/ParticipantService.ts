@@ -43,6 +43,12 @@ export class ParticipantService {
         return adminApi.patch<ParticipantCard>(`/participants/${id}`, data);
     }
 
+    static async uploadPhoto(id: number, file: File): Promise<AxiosResponse<ParticipantCard>> {
+        const body = new FormData();
+        body.append('file', file);
+        return adminApi.post<ParticipantCard>(`/participants/${id}/photo`, body);
+    }
+
     static async checkDuplicates(data: CheckDuplicatesIn): Promise<AxiosResponse<DuplicatesOut>> {
         return adminApi.post<DuplicatesOut>('/participants/check-duplicates', data);
     }

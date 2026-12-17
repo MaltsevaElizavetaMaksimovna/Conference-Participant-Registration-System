@@ -1,6 +1,7 @@
 """Значения полей участника для элементов шаблона (PR-01, PR-04, QR-01)."""
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from app.models.participant import Participant
@@ -16,6 +17,8 @@ class LabelData:
 
     values: dict[str, str] = field(default_factory=dict)
     profile_url: str | None = None
+    # Разрешённый путь к JPEG участника; None — фото нет.
+    photo_path: Path | None = None
 
     def value(self, key: str) -> str:
         return self.values.get(key, "")
@@ -30,7 +33,9 @@ def profile_url(public_base_url: str, token: str) -> str:
     return f"{public_base_url.rstrip('/')}/p/{token}"
 
 
-def label_data(p: Participant, profile_url: str | None) -> LabelData:
+def label_data(
+    p: Participant, profile_url: str | None, *, photo_path: Path | None = None
+) -> LabelData:
     """Поля участника. Нет английского значения — печатается русское (PR-04), по каждому полю."""
     values: dict[str, str] = {}
     for key in STANDARD_KEYS:
@@ -42,7 +47,7 @@ def label_data(p: Participant, profile_url: str | None) -> LabelData:
     )
     for key, value in (p.extra or {}).items():
         values[EXTRA_PREFIX + key] = _text(value)
-    return LabelData(values=values, profile_url=profile_url)
+    return LabelData(values=values, profile_url=profile_url, photo_path=photo_path)
 
 
 # Образец для предпросмотра без участника (B2-09)

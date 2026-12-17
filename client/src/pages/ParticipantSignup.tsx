@@ -38,6 +38,10 @@ function SignupContent({ conferenceId }: { conferenceId: string }) {
     const [attempt, setAttempt] = useState(0);
     const [consent, setConsent] = useState(false);
     const [consentOutdated, setConsentOutdated] = useState(false);
+    const [photoFile, setPhotoFile] = useState<File | null>(null);
+    const [photoPreview, setPhotoPreview] = useState('');
+    const [photoUpload, setPhotoUpload] = useState<'idle' | 'uploading' | 'done' | 'failed'>('idle');
+    const [photoError, setPhotoError] = useState('');
     
     const lastRequest = useRef<{ body: string; id: string } | null>(null);
     const resultHeading = useRef<HTMLHeadingElement>(null);
@@ -73,11 +77,37 @@ function SignupContent({ conferenceId }: { conferenceId: string }) {
         if (invitation) resultHeading.current?.focus();
     }, [invitation]);
 
+    useEffect(() => {
+        if (!photoFile) {
+            setPhotoPreview('');
+            return;
+        }
+        const url = URL.createObjectURL(photoFile);
+        setPhotoPreview(url);
+        return () => URL.revokeObjectURL(url);
+    }, [photoFile]);
+
     function reload() {
         setError('');
         setLoading(true);
         setConsent(false);
+        setPhotoFile(null);
+        setPhotoUpload('idle');
+        setPhotoError('');
         setAttempt(value => value + 1);
+    }
+
+    async function retryPhotoUpload() {
+        if (!invitation || !photoFile || photoUpload === 'uploading') return;
+        setPhotoUpload('uploading');
+        setPhotoError('');
+        try {
+            await PublicService.uploadSignupPhoto(conferenceId, invitation.photo_upload_token, photoFile);
+            setPhotoUpload('done');
+        } catch (err) {
+            setPhotoUpload('failed');
+            setPhotoError(parseError(err).message || 'Не удалось загрузить фото');
+        }
     }
 
     async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -116,7 +146,20 @@ function SignupContent({ conferenceId }: { conferenceId: string }) {
         try {
             const result = await PublicService.submitSignup(conferenceId, requestBody);
             lastRequest.current = null;
+            if (photoFile) {
+                setPhotoUpload('uploading');
+                setPhotoError('');
+            }
             setInvitation(result);
+            if (photoFile) {
+                try {
+                    await PublicService.uploadSignupPhoto(conferenceId, result.photo_upload_token, photoFile);
+                    setPhotoUpload('done');
+                } catch (photoErr) {
+                    setPhotoUpload('failed');
+                    setPhotoError(parseError(photoErr).message || 'Не удалось загрузить фото');
+                }
+            }
         } catch (err) {
             const parsed = parseError(err);
             if (parsed.statusCode === 404) {
@@ -157,6 +200,22 @@ function SignupContent({ conferenceId }: { conferenceId: string }) {
                 <p>Покажите QR-код на терминале при входе.</p>
                 <a className="btn btn_primary" href={png} download="invitation.png">Скачать QR-код</a>
                 <p role="status">{invitationMail[invitation.mail_status]}</p>
+                {photoUpload === 'uploading' && (
+                    <p role="status">Загружаем фото участника…</p>
+                )}
+                {photoUpload === 'done' && (
+                    <p role="status">Фото прикреплено к заявке — оно будет использовано на бейдже.</p>
+                )}
+                {photoUpload === 'failed' && (
+                    <>
+                        <p role="alert" className="participant-signup__error">
+                            Фото загрузить не удалось{photoError ? `: ${photoError}` : ''}. Заявка при этом сохранена.
+                        </p>
+                        <button type="button" className="btn btn_secondary" onClick={retryPhotoUpload}>
+                            Повторить загрузку фото
+                        </button>
+                    </>
+                )}
             </div>
         );
     }
@@ -187,6 +246,36 @@ function SignupContent({ conferenceId }: { conferenceId: string }) {
                         <label>Организация (EN)<input name="organization_en" autoComplete="organization" maxLength={200} /></label>
                         <label>Должность (EN)<input name="position_en" autoComplete="organization-title" maxLength={200} /></label>
                     </details>
+
+                    <div className="participant-signup__photo">
+                        <label>
+                            Фото для бейджа <small>(необязательно)</small>
+                            <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                onChange={e => {
+                                    setPhotoFile(e.target.files?.[0] ?? null);
+                                    setPhotoUpload('idle');
+                                    setPhotoError('');
+                                }}
+                            />
+                        </label>
+                        <p className="participant-signup__photo_hint">
+                            JPEG, PNG или WebP. Фото можно добавить после записи, если загрузка не удалась.
+                        </p>
+                        {photoPreview && (
+                            <div className="participant-signup__photo_preview">
+                                <img src={photoPreview} alt="Выбранное фото для бейджа" />
+                                <button
+                                    type="button"
+                                    className="btn btn_secondary"
+                                    onClick={() => setPhotoFile(null)}
+                                >
+                                    Убрать фото
+                                </button>
+                            </div>
+                        )}
+                    </div>
                     
                     <label className="participant-signup__consent">
                         <input 

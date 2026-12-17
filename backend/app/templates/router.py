@@ -1,13 +1,14 @@
 """Шаблоны наклеек (PR-01, PR-04, ER-02): поля шаблона, CRUD и копирование (B2-07)."""
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.common import Limit, Offset, Page, err
 from app.api.deps import staff
 from app.core.config import Settings
 from app.core.db import get_session
-from app.templates import fields, preview, preview_router, service
+from app.core.errors import AppError
+from app.templates import fields, photocraft, preview, preview_router, service
 from app.templates.schemas import (
     ResizeIn,
     TemplateFieldOut,
@@ -145,6 +146,93 @@ async def templates_update(
     session: AsyncSession = Depends(get_session),
 ) -> TemplateSaveOut:
     tpl = await service.update_template(session, conference_id, template_id, body)
+    out = service.template_out(tpl, _margin(request))
+    overflow = await preview.spec_overflow(session, conference_id, out)
+    return TemplateSaveOut(**out.model_dump(), overflow=overflow)
+
+
+@fields_router.get(
+    _BASE + "/{template_id}/photocraft",
+    operation_id="templates_photocraft_workbench",
+    summary="Скачать макет для PhotoCraft",
+    description=(
+        "Разрешение: `conferences.manage`. OpenRaster `.ora`: подложка, рамка наклейки, "
+        "по слою на каждый элемент (`@el:<номер>`) и палитра свободных полей, QR и фото "
+        "справа от рамки. Откройте файл в PhotoCraft, двигайте/масштабируйте слои, "
+        "сохраните PSD (Ctrl+S) и примените его через `POST .../photocraft`. Слои вне рамки "
+        "и скрытые слои в шаблон не попадут."
+    ),
+    response_class=Response,
+    responses={
+        200: {
+            "description": "Макет наклейки для PhotoCraft",
+            "content": {"image/openraster": {"schema": {"type": "string", "format": "binary"}}},
+        },
+        **err(401, 403, _TPL_404),
+    },
+    dependencies=staff(_PERM),
+)
+async def templates_photocraft_workbench(
+    conference_id: int,
+    template_id: int,
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    data = await service.photocraft_workbench(session, conference_id, template_id)
+    return Response(
+        content=data,
+        media_type="image/openraster",
+        headers={
+            "Content-Disposition": f'attachment; filename="regsys-template-{template_id}.ora"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@fields_router.post(
+    _BASE + "/{template_id}/photocraft",
+    operation_id="templates_apply_photocraft",
+    summary="Применить макет из PhotoCraft",
+    description=(
+        "Разрешение: `conferences.manage`. multipart/form-data, поле `file` — PSD, сохранённый "
+        "в PhotoCraft (Ctrl+S), до 10 МБ. Размер холста должен совпадать с выданным `.ora`. "
+        "Видимые слои внутри рамки: `@el:<номер>` обновляют геометрию и кегли существующих "
+        "элементов (стиль сохраняется), `@add:field:<ключ>` добавляют поле, `@add:qr` и "
+        "`@add:photo` — QR/фото, текстовый слой инструмента T становится постоянным текстом. "
+        "Слои вне рамки и скрытые удаляются из шаблона; фон и подсказки (`__…`) не учитываются. "
+        "`422 photocraft_invalid` — не PSD, другой размер холста, неизвестный слой внутри рамки; "
+        "`413 photocraft_too_large` — файл больше 10 МБ. Ответ — как у сохранения шаблона: "
+        "`version` выросла, в `overflow` участники, которые не помещаются."
+    ),
+    response_model=TemplateSaveOut,
+    dependencies=staff(_PERM, write=True),
+    responses=err(
+        401,
+        403,
+        _TPL_404,
+        (413, "`photocraft_too_large`: файл больше 10 МБ"),
+        (
+            422,
+            "`photocraft_invalid`: не PSD, другой размер холста, неизвестный слой внутри рамки "
+            "или слишком много элементов",
+        ),
+    ),
+)
+async def templates_apply_photocraft(
+    request: Request,
+    conference_id: int,
+    template_id: int,
+    session: AsyncSession = Depends(get_session),
+    file: UploadFile = File(description="PSD из PhotoCraft"),
+) -> TemplateSaveOut:
+    data = await file.read(photocraft.MAX_IMPORT_BYTES + 1)
+    if len(data) > photocraft.MAX_IMPORT_BYTES:
+        limit_mb = photocraft.MAX_IMPORT_BYTES // (1024 * 1024)
+        raise AppError(
+            "photocraft_too_large",
+            f"Файл из PhotoCraft больше {limit_mb} МБ. Уменьшите холст или число слоёв.",
+            413,
+        )
+    tpl = await service.apply_photocraft(session, conference_id, template_id, data)
     out = service.template_out(tpl, _margin(request))
     overflow = await preview.spec_overflow(session, conference_id, out)
     return TemplateSaveOut(**out.model_dump(), overflow=overflow)

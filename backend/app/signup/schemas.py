@@ -83,6 +83,12 @@ class SignupConferenceOut(BaseModel):
 class SignupOut(BaseModel):
     qr_png_base64: str
     mail_status: MailStatus
+    # Одноразовый секрет этой заявки: по нему страница записи может загрузить фото участника.
+    photo_upload_token: str
+
+
+class SignupPhotoOut(BaseModel):
+    photo_uploaded: bool = True
 
 
 class SignupSettings(BaseModel):

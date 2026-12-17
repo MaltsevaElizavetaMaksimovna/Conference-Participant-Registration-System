@@ -7,7 +7,9 @@ export const templateKinds: Record<TemplateIn['kind'], string> = {
     changed: 'Лицевая для изменённых данных', changed_back: 'Оборотная для изменённых данных',
 };
 
-const elementTypes: Record<TemplateElement['type'], string> = { field: 'Поле', text: 'Текст', qr: 'QR' };
+const elementTypes: Record<TemplateElement['type'], string> = {
+    field: 'Поле', text: 'Текст', qr: 'QR', photo: 'Фото участника',
+};
 
 const geometry = [
     ['x_mm', 'Слева, мм', 0], ['y_mm', 'Сверху, мм', 0],
@@ -233,7 +235,7 @@ export function TemplateForm({ initialData, fields, busy, bound, isDirty, onDirt
                                 />
                             ))}
 
-                            {element.type !== 'qr' && typography.map(([key, label, min, step]) => (
+                            {element.type !== 'qr' && element.type !== 'photo' && typography.map(([key, label, min, step]) => (
                                 <NumberField
                                     key={key}
                                     label={label}
@@ -244,7 +246,7 @@ export function TemplateForm({ initialData, fields, busy, bound, isDirty, onDirt
                                 />
                             ))}
 
-                            {element.type !== 'qr' && (
+                            {element.type !== 'qr' && element.type !== 'photo' && (
                                 <label>Выравнивание
                                     <select
                                         className="input"
@@ -258,9 +260,16 @@ export function TemplateForm({ initialData, fields, busy, bound, isDirty, onDirt
                                 </label>
                             )}
                         </div>
+                        {element.type === 'photo' && (
+                            <p className="template_hint">
+                                Фото берётся из карточки участника или онлайн-записи и заполняет
+                                рамку без искажения (лишнее обрезается по центру). Если фото нет,
+                                место останется пустым.
+                            </p>
+                        )}
 
                         <div className="template_actions">
-                            {element.type !== 'qr' && (
+                            {element.type !== 'qr' && element.type !== 'photo' && (
                                 <label className="template_checkbox">
                                     <input
                                         type="checkbox"

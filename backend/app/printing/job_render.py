@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.badges.render.data import SAMPLE, LabelData, label_data, profile_url
 from app.badges.render.label import render_label, to_png
 from app.badges.render.select import templates_for
+from app.badges.service import resolve_photo
 from app.core.config import Settings
 from app.core.enums import BadgeTokenStatus, PrintJobKind
 from app.core.errors import AppError
@@ -86,7 +87,11 @@ async def render_job(
                 url = profile_url(settings.public_base_url, token_str)
             else:
                 url = SAMPLE.profile_url
-            data = label_data(participant, url)
+            data = label_data(
+                participant,
+                url,
+                photo_path=resolve_photo(settings.photo_dir, participant.photo_path),
+            )
         else:
             data = SAMPLE
 
@@ -127,6 +132,10 @@ async def render_job(
             )
 
         url = profile_url(settings.public_base_url, token_record.token)
-        data = label_data(participant, url)
+        data = label_data(
+            participant,
+            url,
+            photo_path=resolve_photo(settings.photo_dir, participant.photo_path),
+        )
 
     return await asyncio.to_thread(_render_copies, templates, data, printer.dpi)

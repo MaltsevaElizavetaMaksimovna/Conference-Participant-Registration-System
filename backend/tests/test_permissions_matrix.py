@@ -34,6 +34,7 @@ PUBLIC_OPERATIONS: set[tuple[str, str]] = {
     ("GET", "/api/public/profile/{token}/photo"),
     ("GET", "/api/public/signup/{conference_id}"),
     ("POST", "/api/public/signup/{conference_id}"),
+    ("POST", "/api/public/signup/{conference_id}/photo"),
     # pairing устройств по одноразовому коду — без сессии сотрудника
     ("POST", "/api/pairing/terminal"),
     ("POST", "/api/pairing/terminal/status"),

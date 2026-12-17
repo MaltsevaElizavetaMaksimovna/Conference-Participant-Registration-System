@@ -179,6 +179,22 @@ export const updateParticipant = createAsyncThunk<
     }
 )
 
+export const uploadParticipantPhoto = createAsyncThunk<
+    ParticipantCard,
+    { id: number; file: File },
+    { rejectValue: Errors }
+>(
+    'admin/uploadParticipantPhoto',
+    async ({id, file}, {rejectWithValue}) => {
+        try {
+            const response = await ParticipantService.uploadPhoto(id, file);
+            return response.data;
+        } catch (e) {
+            return rejectWithValue(parseError(e));
+        }
+    }
+);
+
 export const checkDuplicates = createAsyncThunk<
     DuplicatesOut,
     Omit<CheckDuplicatesIn, 'conference_id'>,
@@ -429,6 +445,22 @@ export const adminSlice = createSlice({
 
             if (state.selected?.id === updated.id) {
                 state.selected = updated
+            }
+        })
+
+        builder.addCase(uploadParticipantPhoto.pending, (state) => {
+            state.actionStatus = 'loading';
+            state.actionError = null;
+        })
+        builder.addCase(uploadParticipantPhoto.rejected, (state, action) => {
+            state.actionStatus = 'error';
+            state.actionError = action.payload ?? null;
+        })
+        builder.addCase(uploadParticipantPhoto.fulfilled, (state, action) => {
+            state.actionStatus = 'success';
+            const updated = action.payload;
+            if (state.selected?.id === updated.id) {
+                state.selected = updated;
             }
         })
 

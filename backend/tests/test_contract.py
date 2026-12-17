@@ -57,6 +57,8 @@ CONTRACT: set[tuple[str, str]] = {
     ("PUT", "/api/admin/conferences/{}/templates/{}"),
     ("POST", "/api/admin/conferences/{}/templates/{}/copy-to/{}"),
     ("GET", "/api/admin/conferences/{}/templates/{}/overflow"),
+    ("GET", "/api/admin/conferences/{}/templates/{}/photocraft"),
+    ("POST", "/api/admin/conferences/{}/templates/{}/photocraft"),
     ("GET", "/api/admin/conferences/{}/templates/{}/preview.png"),
     ("POST", "/api/admin/conferences/{}/templates/{}/resize"),
     ("POST", "/api/admin/conferences/{}/templates/{}/test-print"),
@@ -107,6 +109,7 @@ CONTRACT: set[tuple[str, str]] = {
     ("PATCH", "/api/participants/{}"),
     ("POST", "/api/participants/{}/foreign-code"),
     ("GET", "/api/participants/{}/photo"),
+    ("POST", "/api/participants/{}/photo"),
     ("POST", "/api/participants/{}/register"),
     ("POST", "/api/participants/{}/reprint"),
     ("GET", "/api/print-jobs/{}"),
@@ -115,6 +118,7 @@ CONTRACT: set[tuple[str, str]] = {
     ("GET", "/api/public/profile/{}/photo"),
     ("GET", "/api/public/signup/{}"),
     ("POST", "/api/public/signup/{}"),
+    ("POST", "/api/public/signup/{}/photo"),
     ("POST", "/api/terminal/confirm"),
     ("GET", "/api/terminal/ping"),
     ("GET", "/api/terminal/print-jobs/{}"),
@@ -178,6 +182,8 @@ REAL: set[tuple[str, str]] = {
     ("POST", "/api/admin/conferences/{}/templates/{}/resize"),
     ("GET", "/api/admin/conferences/{}/templates/{}/preview.png"),
     ("GET", "/api/admin/conferences/{}/templates/{}/overflow"),
+    ("GET", "/api/admin/conferences/{}/templates/{}/photocraft"),
+    ("POST", "/api/admin/conferences/{}/templates/{}/photocraft"),
     ("POST", "/api/admin/conferences/{}/templates/{}/test-print"),
     ("GET", "/api/admin/events"),
     ("GET", "/api/public/profile/{}"),
@@ -186,6 +192,8 @@ REAL: set[tuple[str, str]] = {
     ("GET", "/api/participants/stats"),
     ("GET", "/api/participants/{}"),
     ("GET", "/api/participants/{}/photo"),
+    ("POST", "/api/participants/{}/photo"),
+    ("POST", "/api/public/signup/{}/photo"),
     ("PATCH", "/api/participants/{}"),
     ("GET", "/api/events/stream"),
     ("POST", "/api/participants/check-duplicates"),
@@ -267,7 +275,7 @@ async def test_openapi_has_all_contract_paths(client: httpx.AsyncClient) -> None
         "missing": sorted(CONTRACT - set(ops)),
         "extra": sorted(set(ops) - CONTRACT),
     }
-    assert len(CONTRACT) == 87
+    assert len(CONTRACT) == 91
 
 
 async def test_every_operation_is_tagged_and_named(client: httpx.AsyncClient) -> None:

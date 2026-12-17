@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,7 @@ from app.core.db import get_session
 from app.core.errors import AppError
 from app.participants import adding, duplicates, editing, search
 from app.participants import card as cards
+from app.participants.photo_upload import attach_uploaded_photo
 from app.participants.schemas import (
     CheckDuplicatesIn,
     DuplicatesOut,
@@ -198,6 +199,47 @@ async def participants_photo(
     if path is None:
         raise AppError("photo_not_found", "Фото не найдено", 404)
     return FileResponse(path, media_type="image/jpeg")
+
+
+@router.post(
+    "/{participant_id}/photo",
+    operation_id="participants_upload_photo",
+    summary="Загрузить или заменить фото участника",
+    description=(
+        "Разрешение: `participants.edit`. multipart/form-data, поле `file` — JPEG, PNG или "
+        "WebP до `RS_PHOTO_MAX_MB` (по умолчанию 5 МБ). Фото пересохраняется в JPEG без "
+        "метаданных и используется на бейдже элементом типа `photo`, а также в профиле и "
+        "карточке участника. Ответ — обновлённая карточка."
+    ),
+    response_model=ParticipantCard,
+    dependencies=staff("participants.edit", write=True),
+    responses=err(
+        401,
+        403,
+        (404, "`participant_not_found`: участник не найден"),
+        (413, "`photo_too_large`: файл больше допустимого размера"),
+        (422, "`invalid_photo`: файл не является подходящим изображением"),
+    ),
+)
+async def participants_upload_photo(
+    participant_id: int,
+    request: Request,
+    current: CurrentStaff = Depends(get_current_staff),
+    session: AsyncSession = Depends(get_session),
+    file: UploadFile = File(description="Фото: JPEG, PNG или WebP"),
+) -> ParticipantCard:
+    settings = request.app.state.settings
+    limit = settings.photo_max_mb * 1024 * 1024
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise AppError(
+            "photo_too_large",
+            f"Фото больше {settings.photo_max_mb} МБ. Выберите файл меньшего размера.",
+            413,
+        )
+    participant, _ = await cards.find_participant(session, participant_id)
+    await attach_uploaded_photo(session, settings, participant, data)
+    return await cards.get_card(session, participant_id, current, settings)
 
 
 @router.patch(
