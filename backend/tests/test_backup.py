@@ -9,11 +9,14 @@ from typing import Any
 
 import psycopg
 import pytest
+from PIL import Image
 from sqlalchemy.engine import make_url
 
+from app.cli import migrate
 from app.core.config import Settings
 from scripts.backup import (
     BackupError,
+    DbTarget,
     main,
     make_backup,
     pg_tool,
@@ -93,6 +96,86 @@ def test_verify_backup(database_url: str, tmp_path: Path) -> None:
             "SELECT datname FROM pg_database WHERE datname LIKE 'regsys_verify_%'"
         ).fetchall()
         assert rows == []
+
+
+def test_restore_preserves_attendance_and_linked_photo(
+    temp_database_url: str, tmp_path: Path
+) -> None:
+    migrate(temp_database_url)
+    settings = Settings(
+        database_url=temp_database_url,
+        backup_dir=tmp_path / "backup",
+        photo_dir=tmp_path / "photos",
+    )
+    source = DbTarget.from_url(temp_database_url)
+    photo_path = "qa/portrait.jpg"
+    photo = settings.photo_dir / photo_path
+    photo.parent.mkdir(parents=True)
+    Image.new("RGB", (12, 12), "blue").save(photo, "JPEG")
+    with psycopg.connect(source.conninfo(), password=source.password) as connection:
+        conference = connection.execute(
+            "INSERT INTO conference (title, date_from, date_to, badge_type) "
+            "VALUES ('QA recovery', '2026-12-08', '2026-12-08', 'none') RETURNING id"
+        ).fetchone()
+        assert conference is not None
+        connection.execute(
+            "INSERT INTO participant (conference_id, external_id, last_name, first_name, "
+            "search_norm, status, registered_at, reg_source, photo_path) VALUES "
+            "(%s, 'QA-RESTORE', 'Иванова', 'Анна', 'иванова анна', 'registered_no_sticker', "
+            "'2026-12-08T03:02:01Z', 'terminal', %s)",
+            (conference[0], photo_path),
+        )
+
+    backup = make_backup(settings)
+    restored_db = f"{source.database}_restored"
+    with psycopg.connect(
+        source.conninfo("postgres"), password=source.password, autocommit=True
+    ) as db:
+        db.execute(
+            psycopg.sql.SQL("CREATE DATABASE {}").format(psycopg.sql.Identifier(restored_db))
+        )
+        try:
+            subprocess.run(
+                [
+                    str(pg_tool("pg_restore", settings)),
+                    "--no-owner",
+                    "--no-privileges",
+                    "--exit-on-error",
+                    *source.args(),
+                    "-d",
+                    restored_db,
+                    str(backup.dump),
+                ],
+                env=source.env(),
+                check=True,
+                timeout=60,
+            )
+            with psycopg.connect(
+                source.conninfo(restored_db), password=source.password
+            ) as restored:
+                row = restored.execute(
+                    "SELECT c.title, p.last_name, p.first_name, p.status, "
+                    "p.registered_at = '2026-12-08T03:02:01Z', p.reg_source, p.photo_path "
+                    "FROM participant p JOIN conference c ON c.id = p.conference_id "
+                    "WHERE p.external_id = 'QA-RESTORE'"
+                ).fetchone()
+            assert row == (
+                "QA recovery",
+                "Иванова",
+                "Анна",
+                "registered_no_sticker",
+                True,
+                "terminal",
+                photo_path,
+            )
+            with zipfile.ZipFile(backup.photos) as archive:
+                assert archive.read(row[-1]) == photo.read_bytes()
+        finally:
+            db.execute(
+                psycopg.sql.SQL("DROP DATABASE {} WITH (FORCE)").format(
+                    psycopg.sql.Identifier(restored_db)
+                )
+            )
 
 
 def test_make_backup_nonexistent_db(database_url: str, tmp_path: Path) -> None:

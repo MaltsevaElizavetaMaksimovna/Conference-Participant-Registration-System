@@ -5,8 +5,9 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.conference import Conference
 from app.models.participant import ChangeLog, Participant
-from tests.conftest import LoginAs, StaffClient
+from tests.conftest import Devices, LoginAs, StaffClient
 from tests.import_files import (
     HEADERS,
     csv_bytes,
@@ -16,6 +17,7 @@ from tests.import_files import (
     upload_report,
     xlsx_bytes,
 )
+from tests.registration_helpers import confirm, print_jobs, scan
 
 STATE = (
     "status",
@@ -68,6 +70,42 @@ async def test_same_file_twice_changes_nothing(login_as: LoginAs, db: AsyncSessi
     assert {k: v.id for k, v in (await load(db, conf)).items()} == {
         k: v.id for k, v in before.items()
     }
+
+
+async def test_csv_reupload_keeps_terminal_checkin_and_registrar_edit(
+    login_as: LoginAs, db: AsyncSession, devices: Devices
+) -> None:
+    staff = await login_as("imports.run", "participants.view", "participants.edit")
+    conference_id = await make_conference(db)
+    original = people(1)
+    first = await upload_report(staff, conference_id, "participants.xlsx", xlsx_bytes(original))
+    assert first["loaded"] == 1
+    participant = (await load(db, conference_id))["P-1"]
+    printer, _ = await devices.printer()
+    conference = await db.get(Conference, conference_id)
+    assert conference is not None
+    _, token = await devices.terminal(conference=conference, printer=printer)
+    found = await scan(staff, token, "P-1")
+    assert found["result"] == "found"
+    checkin = await confirm(staff, token, participant.id, found["scan_id"])
+    assert checkin.status_code == 200 and checkin.json()["result"] == "registered"
+    card_url = f"/api/participants/{participant.id}"
+    edit = await staff.patch(card_url, json={"organization": "Исправлено регистратором"})
+    assert edit.status_code == 200, edit.text
+    before = edit.json()
+
+    refreshed = await upload_report(staff, conference_id, "participants.csv", csv_bytes(people(2)))
+    assert refreshed["loaded"] == 1
+    assert len(refreshed["conflicts"]) == 1
+    assert set(await load(db, conference_id)) == {"P-1", "P-2"}
+    after = (await staff.get(card_url)).json()
+    assert after["organization"] == "Исправлено регистратором"
+    assert after["status"] == "registered"
+    assert after["registration"] == before["registration"]
+    assert any(item["source"] == "manual" for item in after["history"])
+    assert (await scan(staff, token, "P-1"))["result"] == "already_registered"
+    (job,) = await print_jobs(db, participant.id)
+    assert job.id == checkin.json()["print_job_id"]
 
 
 async def test_registrations_survive_reupload_and_data_updates(
